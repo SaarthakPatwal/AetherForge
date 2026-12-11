@@ -11,3 +11,8 @@ class Objective:
     id: UUID
     repository_id: UUID
     description: str
+
+    def __post_init__(self) -> None:
+        """Reject objectives that do not describe a task."""
+        if not self.description.strip():
+            raise ValueError("Objective description must not be blank.")
