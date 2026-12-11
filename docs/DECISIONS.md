@@ -1,0 +1,78 @@
+# Architecture Decisions
+
+This file records choices that affect multiple parts of AetherForge. Revisit a decision when requirements or evidence change; record the reason and migration impact.
+
+## ADR-001: Modular monorepo
+
+- **Status:** Accepted
+- **Decision:** Keep the API, web app, shared core, sandbox, tests, infrastructure, and documentation in one repository, adding directories when real responsibilities are implemented.
+- **Reason:** The first release is a coordinated application developed by a small team; one repository simplifies local development and version alignment.
+- **Consequence:** Keep dependency boundaries clear so the shared domain does not depend on web or persistence frameworks.
+
+## ADR-002: Python backend and FastAPI
+
+- **Status:** Accepted
+- **Decision:** Use Python 3.14, FastAPI, and Pydantic for the backend.
+- **Reason:** Aligns with the Python-first agent runtime and supports typed request/response validation.
+- **Consequence:** Verify dependency support in the lockfile before adding each package.
+
+## ADR-003: SQLAlchemy, PostgreSQL, and Alembic
+
+- **Status:** Accepted
+- **Decision:** Use PostgreSQL for durable data, SQLAlchemy 2.x for Python database access, Psycopg as the driver, and Alembic for schema migrations.
+- **Reason:** AetherForge has related entities and durable run history; SQLAlchemy is useful industry experience and supports both ORM and Core usage.
+- **Learning requirement:** Learn SQL directly alongside SQLAlchemy. Inspect generated SQL; understand constraints, indexes, joins, transactions, and migration scripts. Keep complex queries explicit where readability benefits.
+- **Consequence:** API schemas and persistence models stay separate. Do not treat ORM models as the public API contract.
+
+## ADR-004: Separate Pydantic API contracts from database models
+
+- **Status:** Accepted
+- **Decision:** Use Pydantic models for validated inputs/outputs and SQLAlchemy models for database persistence.
+- **Reason:** The API's public data shape should not be coupled to the database schema.
+- **Consequence:** Map between API/domain objects and persistence records at explicit service boundaries.
+
+## ADR-005: Provider-independent model gateway
+
+- **Status:** Accepted
+- **Decision:** Agents depend on an `LLMClient` interface. Start with one real provider and a deterministic fake client.
+- **Reason:** Supports testing and limits provider coupling.
+- **Consequence:** Store provider/model identifiers and prompt versions with run records; do not claim fine-tuning in the MVP.
+
+## ADR-006: Four initial executable agent roles
+
+- **Status:** Accepted
+- **Decision:** Start with Planner, Repository/Coding, Testing, and Reviewer roles.
+- **Reason:** Covers the first repair workflow while keeping the first delivery bounded.
+- **Consequence:** The Reviewer must independently assess the agent proposing the patch.
+
+## ADR-007: Human review before external writes
+
+- **Status:** Accepted
+- **Decision:** The system proposes changes and evidence, then pauses for approve/reject/investigate. It does not autonomously merge or deploy.
+- **Reason:** Human oversight is required for code changes and repository actions.
+- **Consequence:** Review decisions are auditable and distinct from patch generation.
+
+## ADR-008: SSE for initial progress updates
+
+- **Status:** Accepted
+- **Decision:** Use Server-Sent Events for one-way progress updates from API to browser.
+- **Reason:** The initial interface needs server-to-client updates; review actions use regular HTTP requests.
+- **Consequence:** Consider WebSockets only if bidirectional streaming becomes necessary.
+
+## ADR-009: One-month deployable MVP target
+
+- **Status:** Accepted as a delivery target, not a guarantee
+- **Decision:** Prioritize a deployed end-to-end Python repair workflow with controlled access, audit records, a patch, test evidence, independent review, and a human decision.
+- **Reason:** Demonstrate the core value within the user's target timeline.
+- **Consequence:** Defer fine-tuning, financial-risk scenarios, unrestricted repository execution, and advanced marketplace ranking.
+
+## Deferred decisions
+
+- Model provider and model identifier.
+- Durable queue/worker technology and retry semantics.
+- Public hosting vendor, domain, and managed database plan.
+- Repository onboarding method (local registration, provider OAuth, or allowlisted demo repositories).
+- Artifact storage provider and retention period.
+- Public user authentication provider and authorization model.
+
+Resolve each deferred choice in the milestone where its implementation is required, and add an accepted decision here.

@@ -1,111 +1,102 @@
 # AetherForge Architecture
 
-## Purpose
+**Status:** Approved direction; implementation details remain subject to milestone review.
 
-AetherForge coordinates specialized AI agents to investigate and repair authorized
-Python repositories. The first release will propose changes and supporting evidence
-for human review. It will not autonomously merge or deploy changes.
+## Purpose and scope
 
-## Initial users and task
+AetherForge coordinates specialized AI agents to investigate and repair authorized Python repositories. The first release presents a proposed patch, test evidence, and an independent review for a human decision. It does not autonomously merge or deploy changes.
 
-Initial users are students, individual developers, and software teams. A user provides
-an authorized repository and an objective, such as fixing a bug and adding a regression
-test.
+The one-month goal is a deployable, bounded MVP demonstrating one end-to-end repair workflow. It is not a claim that the platform is production-hardened for arbitrary users or arbitrary untrusted repositories. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and [SECURITY.md](SECURITY.md).
+
+## Users and initial use case
+
+Initial users are students, individual developers, and software teams working with Python repositories. A user registers an authorized repository and submits an objective such as fixing a bug and adding a regression test.
 
 ## System overview
 
 ```mermaid
 flowchart TD
-    U[Developer] --> W[Next.js web interface]
-    W --> A[FastAPI backend]
-    A --> O[Bounded swarm orchestrator]
+    U[Developer] --> W[Next.js dashboard]
+    W --> A[FastAPI API]
+    A --> DB[(PostgreSQL)]
+    A --> Q[Run queue or worker handoff]
+    Q --> O[Bounded orchestrator]
     O <--> R[Agent registry]
-    O --> P[Planner agent]
+    O --> P[Planner]
     O --> C[Repository and coding agent]
     O --> T[Testing agent]
-    O --> V[Independent reviewer agent]
+    O --> V[Independent reviewer]
     C --> X[Controlled repository tools]
-    T --> S[Isolated test sandbox]
-    X --> Repo[Temporary repository working copy]
+    T --> S[Isolated test runner]
+    X --> Repo[Temporary working copy]
     S --> Repo
-    O --> DB[(PostgreSQL run and audit data)]
+    O --> DB
     R --> DB
-    A --> DB
-    O --> H[Human review]
-    H --> W
+    A --> E[SSE run event stream]
+    E --> W
+    W --> H[Human review]
+    H --> A
 ```
 
-## Main components
+The exact queue implementation is deferred until the worker milestone. Runs must not depend on an HTTP request remaining open; the API accepts a run, while a worker executes it and persists progress.
 
-- **Web interface:** accepts a task, shows agent activity and evidence, and presents
-  the proposed diff and human review controls.
-- **FastAPI backend:** validates requests, creates runs, exposes run status and results,
-  and records human review decisions.
-- **Swarm orchestrator:** plans and delegates bounded tasks, handles state and retries,
-  collects evidence, pauses for human review, and terminates the temporary swarm.
-- **Agent registry:** stores structured capability cards and selects eligible agents
-  using capability and authorization filters.
-- **Agents:** begin with Planner, Repository/Coding, Testing, and Reviewer roles.
-  The reviewer operates independently from the coding agent.
-- **Repository tools:** provide scoped repository inspection and patch operations.
-  Agents do not receive unrestricted host access.
-- **Test sandbox:** executes repository tests in an isolated, resource-limited
-  environment.
-- **PostgreSQL:** stores run state, agent metadata, events, evidence references, and
-  review decisions.
+## Component responsibilities
 
-## Task data flow
+- **Web dashboard:** repository selection, objective submission, run progress, recruited agents, patch diff, test evidence, unresolved concerns, and review controls.
+- **FastAPI API:** request validation, authorization, run lifecycle endpoints, result delivery, and review-decision recording.
+- **Run worker and orchestrator:** bounded planning and delegation, state transitions, retries, checkpoints, cancellation, human pauses, and termination.
+- **Agent registry:** structured capability cards, schema and permission checks, availability filtering, and explainable selection decisions.
+- **Agents:** Planner, Repository/Coding, Testing, and Reviewer. The reviewer must independently assess the coder's output.
+- **Repository tools:** scoped tree/search/read/status/diff and patch operations against an approved temporary working copy.
+- **Test runner:** executes selected tests with resource, time, filesystem, and network restrictions.
+- **Model gateway:** provider-independent `LLMClient` with one real provider and a deterministic fake implementation for development and tests.
+- **PostgreSQL:** durable records for repositories, agent cards, runs, tasks, evidence references, test executions, and review decisions.
 
-1. The developer submits an objective and an authorized repository.
-2. The backend validates the request and creates a run with configured limits.
-3. The orchestrator identifies required capabilities and asks the registry for eligible
-   agents.
-4. The Planner creates tasks, dependencies, and completion criteria.
-5. Repository tools inspect a temporary working copy and return file-based evidence.
-6. The coding agent proposes a patch; the testing agent selects or proposes regression
-   tests and runs them in the sandbox.
-7. The Reviewer independently examines the diagnosis, patch, and test evidence.
-8. The backend presents the diff, results, evidence, and unresolved issues for human
-   review.
-9. The human approves, rejects, or requests further investigation.
-10. The system records the run history and terminates the temporary swarm.
+## Run lifecycle and data flow
 
-## AI and model design
+1. The user selects a registered repository and submits an objective plus run limits.
+2. The API validates authorization and input, creates a run, and returns its ID.
+3. A worker claims the run and the orchestrator identifies required capabilities.
+4. The registry filters eligible agents by capability, schema, availability, and permission.
+5. The Planner defines tasks, dependencies, and completion criteria.
+6. Repository tools inspect a temporary working copy and return source references.
+7. The coding agent proposes a patch. The Testing agent records baseline results and runs relevant tests against the patched copy.
+8. The Reviewer checks the diagnosis, diff, test evidence, contradictions, and unresolved risks independently.
+9. The API makes the result available to the dashboard; SSE streams status and event updates.
+10. A human approves, rejects, or requests further investigation. Approval records a decision; it does not itself merge or deploy.
+11. The system stores the audit history and cleans up temporary resources according to retention policy.
 
-Agents will call models through a provider-independent `LLMClient` interface. The
-initial implementation will use one real provider and a deterministic fake provider
-for tests. Fine-tuning and adapter serving are later research work, after the core
-repair workflow and evaluation are established.
+## Data and evidence
 
-Model output is not evidence by itself. Important conclusions must be tied to
-repository references, tool results, diffs, test output, or reviewer findings.
+PostgreSQL stores canonical run state and metadata. Large logs and artifacts are stored as bounded artifacts, with hashes and references recorded in PostgreSQL. Important findings point to repository evidence, tool output, a diff, a test result, or reviewer analysis. A model response alone is not verification.
 
-## Initial technology direction
+See [DATA_MODEL.md](DATA_MODEL.md) for proposed entities and [API_DESIGN.md](API_DESIGN.md) for the initial API surface.
 
-- Python 3.14 and `uv`
-- FastAPI and Pydantic
-- LangGraph for bounded orchestration
-- SQLAlchemy, Alembic, and PostgreSQL for persistence
-- Next.js, TypeScript, Tailwind CSS, and React Flow for the web interface
-- Server-Sent Events for initial live updates
-- Docker for isolated test execution and local development
+## AI and ML design
 
-We will add a technology only when its responsibility is needed. Detailed API
-contracts, database tables, authorization rules, and deployment configuration must be
-designed before their implementation milestones.
+Agents use provider-independent model calls and typed inputs/outputs. A fake model client provides deterministic behavior for tests. The first release uses inference and orchestration; it does not require model training. Fine-tuning is a later research phase after a baseline evaluation set exists. See [EVALUATION.md](EVALUATION.md).
 
-## Safety and human control
+## Technology choices
 
-- Operate only on repositories the user is authorized to provide.
-- Restrict repository access to approved tools and a temporary working copy.
-- Run repository code in an isolated sandbox with resource and time limits.
-- Keep the coding agent from approving its own patch.
-- Require human review before any external write, merge, or deployment.
-- Preserve an auditable record of decisions, tools, evidence, and outcomes.
+- **Python 3.14 and `uv`:** primary runtime and reproducible environment management.
+- **FastAPI and Pydantic:** typed HTTP boundary and request/response validation.
+- **SQLAlchemy 2.x and Psycopg:** Python persistence layer and PostgreSQL driver; SQL concepts remain explicit and are reviewed during development.
+- **Alembic:** versioned database schema migrations.
+- **PostgreSQL:** relational run history and audit records, with JSONB for appropriate structured payloads.
+- **LangGraph:** bounded stateful workflow orchestration.
+- **Next.js, TypeScript, Tailwind CSS, React Flow:** dashboard and swarm visualization.
+- **SSE:** one-way run progress updates; use WebSockets only if a demonstrated bidirectional requirement appears.
+- **Docker:** local service packaging and a separately restricted test-runner environment.
 
-## Deployment direction
+## Quality attributes
 
-The first development and demonstration setup will run locally using Docker Compose,
-with the web interface, API, PostgreSQL, and test sandbox components. A public
-deployment will be designed after local integration and security requirements are
-validated.
+- **Bounded:** each run has time, retry, and execution limits.
+- **Auditable:** important transitions, tool calls, evidence, model versions, and human decisions are recorded.
+- **Reproducible:** repository revision, configuration, model version, test command, and outputs are retained as appropriate.
+- **Modular:** domain contracts do not depend on FastAPI, SQLAlchemy, or a model vendor.
+- **Explainable:** selection and outcome records point to criteria and evidence.
+- **Human-controlled:** external writes, merges, and deployments remain outside the automated run.
+
+## Deliberately deferred
+
+Fine-tuning, financial-risk agents, broad multi-language repair, semantic agent discovery, multi-adapter serving, Kubernetes, and large-scale multi-tenant execution are not required for the first deployed MVP.

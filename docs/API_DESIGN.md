@@ -1,0 +1,78 @@
+# API Design
+
+**Status:** Initial proposal for the MVP. Endpoint details and schemas will be finalized before implementation.
+
+## Conventions
+
+- Prefix routes with `/api/v1`.
+- Use JSON request and response bodies except for the SSE event endpoint.
+- Use UUIDs for externally visible resource identifiers.
+- Represent timestamps as UTC ISO 8601 values.
+- Validate inputs with Pydantic and keep response schemas explicit.
+- Return a consistent error shape with a stable code, safe message, and optional field details.
+- Do not expose host filesystem paths, secrets, raw environment values, or internal stack traces.
+
+## Initial resources
+
+### Repository registration
+
+- `POST /api/v1/repositories` — register an authorized repository through the selected onboarding flow.
+- `GET /api/v1/repositories` — list repositories available to the current user.
+- `GET /api/v1/repositories/{repository_id}` — retrieve safe repository metadata.
+
+Repository onboarding is a design dependency. The API should accept an opaque repository ID when starting a run, not an arbitrary host path. The onboarding method and access token handling remain deferred decisions.
+
+### Agent registry
+
+- `GET /api/v1/agents` — list active agent cards visible to the user.
+- `GET /api/v1/agents/{agent_id}` — inspect a capability card and version.
+- Agent registration may initially be administrative or seed-data driven; do not expose unrestricted self-registration in the public MVP.
+
+### Runs
+
+- `POST /api/v1/runs` — submit a repository repair objective and run limits; returns the run ID and initial state.
+- `GET /api/v1/runs` — list the current user's recent runs with pagination.
+- `GET /api/v1/runs/{run_id}` — retrieve run status and summary.
+- `GET /api/v1/runs/{run_id}/events` — stream progress as Server-Sent Events.
+- `GET /api/v1/runs/{run_id}/tasks` — list planned/delegated tasks and status.
+- `GET /api/v1/runs/{run_id}/evidence` — list evidence references and findings.
+- `GET /api/v1/runs/{run_id}/diff` — retrieve the proposed patch diff.
+- `GET /api/v1/runs/{run_id}/tests` — retrieve baseline and patched test results.
+- `POST /api/v1/runs/{run_id}/review` — record `approve`, `reject`, or `investigate` with a comment.
+- `POST /api/v1/runs/{run_id}/cancel` — request cancellation of an active run.
+
+There is intentionally no endpoint to merge, deploy, or push changes.
+
+## Run submission contract (conceptual)
+
+The request contains:
+
+- `repository_id`: previously registered repository identifier.
+- `objective`: user task, subject to length limits.
+- `limits`: maximum duration, retry count, and tool/test execution budget.
+
+The server chooses the run ID, lifecycle state, workspace path, and agent assignments. Clients cannot choose internal filesystem paths, arbitrary shell commands, or tool authorization scopes.
+
+## Run states
+
+Proposed lifecycle states:
+
+`queued → planning → executing → verifying → awaiting_review → completed`
+
+Other terminal or recovery states include `failed`, `cancelled`, and `needs_investigation`. Every state transition records an event. The exact state machine will be represented as typed domain contracts before implementation.
+
+## SSE event envelope
+
+Each event includes an event ID/sequence, run ID, UTC timestamp, event type, and a typed payload. Events should report meaningful state changes such as `run.started`, `agent.recruited`, `task.updated`, `tool.completed`, `evidence.added`, `test.completed`, `review.required`, and `run.ended`. Do not stream secrets or unrestricted tool output.
+
+## Authorization and errors
+
+- Every repository and run lookup is scoped to the authenticated user or controlled demo identity.
+- Review actions are accepted only for runs awaiting review.
+- Repeated review submissions should be rejected or handled idempotently with a clear policy.
+- Invalid input returns 422; unauthenticated/unauthorized access returns 401/403; missing resources return 404; conflicts in run state return 409; unexpected failures return a generic 500 response with a correlation ID.
+- Rate limits and objective size limits are required for a hosted deployment.
+
+## API verification plan
+
+When endpoints are implemented, verify schemas, success responses, invalid inputs, authorization boundaries, state conflicts, SSE reconnection behavior, and run cancellation with HTTPX integration tests.

@@ -1,0 +1,64 @@
+# Data Model
+
+**Status:** Proposed logical schema. Physical SQLAlchemy models and migrations are a later milestone.
+
+## Design principles
+
+- PostgreSQL is the source of truth for durable workflow state.
+- Use UUID primary keys for externally addressable records.
+- Use foreign keys and constraints to preserve relationships.
+- Store timestamps in UTC.
+- Use JSONB for versioned structured payloads where fields legitimately vary; keep query-critical fields relational.
+- Store large logs and artifacts outside ordinary rows when practical; persist their reference, size, and content hash.
+- Avoid storing repository credentials. Store a provider reference or secret-manager key, never a plaintext token.
+- Keep Pydantic API contracts separate from SQLAlchemy persistence models.
+
+## Proposed entities
+
+| Entity | Important fields | Relationships / purpose |
+|---|---|---|
+| `users` | `id`, `provider_subject`, `created_at`, `status` | Owner of repositories and runs. Authentication provider choice is deferred. |
+| `repositories` | `id`, `owner_id`, `display_name`, `source_type`, `provider_repo_id`, `default_ref`, `status`, timestamps | Registered authorized repository metadata. Do not expose arbitrary local paths in API responses. |
+| `agent_cards` | `id`, `version`, `name`, `capabilities`, `input_schema`, `output_schema`, `allowed_tools`, `authorization_scopes`, `availability`, `active` | Versioned registry entries used during selection. |
+| `runs` | `id`, `owner_id`, `repository_id`, `objective`, `status`, `limits`, `base_revision`, `created_at`, `updated_at`, `ended_at` | Top-level repair execution. |
+| `tasks` | `id`, `run_id`, `parent_task_id`, `task_type`, `status`, `assigned_agent_id`, `assigned_agent_version`, `input`, `result`, `attempt_count`, timestamps | Delegated work and typed task outcomes. |
+| `task_dependencies` | `task_id`, `depends_on_task_id` | Many-to-many task dependency edges; prevent self-dependencies and cycles in domain validation. |
+| `run_events` | `id`, `run_id`, `sequence`, `event_type`, `actor_type`, `actor_id`, `payload`, `created_at` | Append-oriented audit/event history; unique `(run_id, sequence)`. |
+| `evidence` | `id`, `run_id`, `task_id`, `kind`, `source_ref`, `summary`, `artifact_ref`, `content_hash`, `metadata`, `created_at` | File/line citations, tool outputs, test evidence, and reviewer findings. |
+| `test_executions` | `id`, `run_id`, `phase`, `command_profile`, `exit_code`, `duration_ms`, `stdout_ref`, `stderr_ref`, `started_at`, `ended_at` | Baseline and patched test execution metadata. The client does not provide unrestricted commands. |
+| `patch_proposals` | `id`, `run_id`, `base_revision`, `diff_ref`, `diff_hash`, `status`, `created_at` | Proposed patch, not an applied external change. |
+| `review_decisions` | `id`, `run_id`, `reviewer_id`, `decision`, `comment`, `created_at` | Human decision history; do not overwrite earlier decisions without retaining history. |
+
+## Relationship overview
+
+```mermaid
+erDiagram
+    USERS ||--o{ REPOSITORIES : owns
+    USERS ||--o{ RUNS : submits
+    REPOSITORIES ||--o{ RUNS : targets
+    RUNS ||--o{ TASKS : contains
+    RUNS ||--o{ RUN_EVENTS : records
+    RUNS ||--o{ EVIDENCE : collects
+    RUNS ||--o{ TEST_EXECUTIONS : verifies
+    RUNS ||--o{ PATCH_PROPOSALS : proposes
+    RUNS ||--o{ REVIEW_DECISIONS : receives
+    AGENT_CARDS ||--o{ TASKS : assigned_to
+    TASKS ||--o{ EVIDENCE : supports
+```
+
+## Index and integrity candidates
+
+- Index `runs(owner_id, created_at)` and `runs(status, updated_at)` for history and worker selection.
+- Unique `agent_cards(name, version)`.
+- Unique `run_events(run_id, sequence)`.
+- Foreign key all run-owned records to `runs`; define deletion/retention behavior before enabling account deletion.
+- Add database constraints for valid enum-like states and review decisions where appropriate.
+- Add indexes for repository ownership and agent capability lookup only after query patterns are known.
+
+## Retention and artifacts
+
+Define retention before hosted release. Artifact records should include a safe storage key, byte size, media type, and cryptographic content hash. Avoid logging full source files, environment variables, secrets, or unnecessary repository contents. The deployment provider and retention interval remain deferred decisions.
+
+## SQLAlchemy learning goals
+
+Implementation should make generated SQL observable in development. Learn and explain primary/foreign keys, indexes, `NOT NULL`, unique constraints, transactions, joins, and migration up/down behavior. Use SQLAlchemy Core or parameterized SQL for queries where explicit SQL improves clarity; never build SQL by concatenating user input.
