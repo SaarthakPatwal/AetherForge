@@ -4,7 +4,14 @@ version = "0.1.0"
 description = "A modular AI engineering platform for dynamic agent collaboration."
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.168.1",
+    "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
+    "sqlalchemy>=2.1.10",
+    "uvicorn[standard]>=0.57.0",
+]
 
 [dependency-groups]
 dev = [
