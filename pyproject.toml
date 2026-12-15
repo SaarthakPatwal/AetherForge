@@ -9,6 +9,7 @@ dependencies = [
     "fastapi>=0.168.1",
     "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
     "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.57.0",
 ]
@@ -36,8 +37,8 @@ pythonVersion = "3.14"
 typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
-extraPaths = ["packages/aetherforge_core/src"]
+extraPaths = ["packages/aetherforge_core/src", "apps/api/src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["packages/aetherforge_core/src"]
+pythonpath = ["packages/aetherforge_core/src", "apps/api/src"]
