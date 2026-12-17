@@ -1,6 +1,6 @@
 # API Design
 
-**Status:** Agent discovery and operational health endpoints are implemented; other resources remain planned.
+**Status:** Agent discovery, operational health, and read-only local repository catalog endpoints are implemented; run resources remain planned.
 
 ## Conventions
 
@@ -83,4 +83,4 @@ Each event includes an event ID/sequence, run ID, UTC timestamp, event type, and
 
 ## API verification plan
 
-Agent list/detail schemas, success responses, capability filtering, missing/inactive agents, and invalid inputs are covered by integration tests. Verify authorization boundaries, state conflicts, SSE reconnection behavior, and run cancellation as those endpoints are implemented.
+Agent discovery and repository catalog success responses, filters, owner scoping, missing/inactive records, and invalid IDs are covered by integration tests. The demo repository response intentionally omits the provider ID. Verify authentication boundaries, state conflicts, SSE reconnection behavior, and run cancellation as those endpoints are implemented.
