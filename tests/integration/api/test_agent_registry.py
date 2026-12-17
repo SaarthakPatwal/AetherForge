@@ -1,10 +1,8 @@
 """PostgreSQL-backed tests for agent registry operations."""
 
-from collections.abc import Iterator
 from uuid import uuid4
 
 import pytest
-from aetherforge_api.database import engine
 from aetherforge_api.registry import (
     deactivate_agent,
     get_agent,
@@ -13,19 +11,6 @@ from aetherforge_api.registry import (
 )
 from aetherforge_core.domain.agent_card import AgentCard
 from sqlalchemy.orm import Session
-
-
-@pytest.fixture
-def db_session() -> Iterator[Session]:
-    """Provide a session whose database changes roll back after each test."""
-    with engine.connect() as connection:
-        transaction = connection.begin()
-        session = Session(bind=connection, join_transaction_mode="create_savepoint")
-        try:
-            yield session
-        finally:
-            session.close()
-            transaction.rollback()
 
 
 def make_agent_card(

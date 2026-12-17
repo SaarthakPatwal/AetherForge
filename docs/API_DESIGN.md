@@ -1,6 +1,6 @@
 # API Design
 
-**Status:** Initial proposal for the MVP. Endpoint details and schemas will be finalized before implementation.
+**Status:** Initial MVP proposal. Agent discovery endpoints are implemented; other resources remain planned.
 
 ## Conventions
 
@@ -24,8 +24,8 @@ Repository onboarding is a design dependency. The API should accept an opaque re
 
 ### Agent registry
 
-- `GET /api/v1/agents` — list active agent cards visible to the user.
-- `GET /api/v1/agents/{agent_id}` — inspect a capability card and version.
+- `GET /api/v1/agents` — list active agent cards; an optional `capability` query parameter filters the results.
+- `GET /api/v1/agents/{agent_id}` — retrieve an active capability card and version. Missing or inactive agents return 404.
 - Agent registration may initially be administrative or seed-data driven; do not expose unrestricted self-registration in the public MVP.
 
 ### Runs
@@ -75,4 +75,4 @@ Each event includes an event ID/sequence, run ID, UTC timestamp, event type, and
 
 ## API verification plan
 
-When endpoints are implemented, verify schemas, success responses, invalid inputs, authorization boundaries, state conflicts, SSE reconnection behavior, and run cancellation with HTTPX integration tests.
+Agent list/detail schemas, success responses, capability filtering, missing/inactive agents, and invalid inputs are covered by integration tests. Verify authorization boundaries, state conflicts, SSE reconnection behavior, and run cancellation as those endpoints are implemented.

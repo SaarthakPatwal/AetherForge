@@ -35,6 +35,25 @@ def get_agent(session: Session, agent_id: UUID) -> AgentCard | None:
     return _to_domain(record)
 
 
+def get_active_agent(session: Session, agent_id: UUID) -> AgentCard | None:
+    """Return an active agent card by identifier, or ``None`` if unavailable."""
+    record = session.get(AgentCardRecord, agent_id)
+    if record is None or not record.active:
+        return None
+    return _to_domain(record)
+
+
+def list_active_agents(session: Session) -> tuple[AgentCard, ...]:
+    """Return all active agent cards in stable name/version order."""
+    statement = (
+        select(AgentCardRecord)
+        .where(AgentCardRecord.active.is_(True))
+        .order_by(AgentCardRecord.name, AgentCardRecord.version)
+    )
+    records = session.scalars(statement).all()
+    return tuple(_to_domain(record) for record in records)
+
+
 def list_active_agents_for_capability(
     session: Session,
     capability: str,
