@@ -1,40 +1,47 @@
 # AetherForge Development Progress
 
+**Last updated:** 2026-12-16
+
 ## Current status
 
-- Current phase: Project foundation and design
-- Current milestone: Complete project documentation baseline
-- Project root: `AetherForge`
-- Python: 3.14.3
-- Environment and dependency manager: `uv`
+- Current phase: Backend persistence and agent registry
+- Current milestone: Initial database-backed registry operations
 - Git branch: `main`
-- Application implementation: Not started
-- Delivery target: Deployable, scoped MVP within one month
+- Latest pushed commit: `1bb66d8` (`feat: add agent registry persistence and migration`)
+- Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
+- Applied migration: `120faa731732` (`create agent cards table`)
+- Current working changes: `apps/api/src/aetherforge_api/registry.py` and this progress file; not committed yet
 
 ## Completed
 
-- Initialized the Git repository and renamed its branch to `main`.
-- Added `.gitignore`.
-- Initialized the Python project with `pyproject.toml`, `.python-version`, `README.md`, and `uv.lock`.
-- Added Ruff, Pyright, and pytest as development dependencies.
-- Configured Ruff, Pyright, and pytest in `pyproject.toml`.
-- Recorded the initial system architecture.
-- Selected SQLAlchemy 2.x for persistence and Pydantic for validated API contracts.
+- Initialized the Git repository, Python project, dependency lockfile, and development tools.
+- Added project architecture, API, data model, security, deployment, evaluation, and development planning documents.
+- Added framework-independent domain contracts for objectives, agents, tasks, assignments, results, evidence, review, run limits, events, tools, and model versions.
+- Added backend dependencies: FastAPI, Pydantic, Pydantic Settings, SQLAlchemy, Alembic, Psycopg, and Uvicorn.
+- Added a local PostgreSQL Compose service and private environment configuration. The host port is `5433` because another local PostgreSQL process uses `5432`.
+- Added API settings, a SQLAlchemy engine, and a session factory.
+- Added the SQLAlchemy declarative base and `agent_cards` ORM model.
+- Configured Alembic, generated the initial `agent_cards` migration, applied it, and verified the database tables and current revision.
+- Added registry operations to register an agent, retrieve one by ID, list active agents by capability, and deactivate an agent. These operations flush changes but leave transaction commit or rollback to the caller.
 
-## Architecture direction
+## Current verification
 
-AetherForge will initially help with authorized Python repository repair using a capability registry, bounded orchestration, controlled repository tools, isolated test execution, independent review, and human approval. See [ARCHITECTURE.md](ARCHITECTURE.md).
+- Database connection query returned `SELECT 1 -> 1`.
+- Alembic reports revision `120faa731732 (head)`.
+- PostgreSQL contains `agent_cards` and `alembic_version` tables.
+- Ruff lint and formatting checks pass; Pyright reports zero errors, warnings, and information messages.
+- Registry behavior tests have not been added or run yet.
 
 ## Not started
 
-- Application packages or API code
-- Database schema and migrations
-- Agent implementations or orchestration
-- Frontend
-- Repository sandbox
-- Application tests
-- Cloud deployment
+- Automated tests for registry operations
+- FastAPI routes for agent registration and discovery
+- Repository registration and run endpoints
+- Agent implementations, model gateway, orchestration, repository tools, and sandbox
+- Dashboard, deployment, and end-to-end evaluation
 
 ## Next
 
-Review and commit this documentation baseline. Then begin the first implementation milestone in [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), after confirming the deployment boundary and available model provider.
+- Add focused tests for the registry operations using PostgreSQL-backed test setup.
+- Expose the registry through API routes after its behavior is covered.
+- Keep the registry service transaction-neutral; API or worker boundaries own commit and rollback.
