@@ -5,9 +5,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from aetherforge_api.api.routes.agents import router as agents_router
+from aetherforge_api.api.routes.health import router as health_router
 
 app = FastAPI(title="AetherForge API", version="0.1.0")
 app.include_router(agents_router, prefix="/api/v1")
+app.include_router(health_router)
 
 
 @app.exception_handler(HTTPException)
@@ -17,7 +19,8 @@ async def handle_http_exception(
 ) -> JSONResponse:
     """Return HTTP errors in the documented public error shape."""
     del request
-    code = "not_found" if exception.status_code == 404 else "http_error"
+    codes = {404: "not_found", 503: "service_unavailable"}
+    code = codes.get(exception.status_code, "http_error")
     message = exception.detail
     return JSONResponse(
         status_code=exception.status_code,

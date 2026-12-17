@@ -1,6 +1,6 @@
 # API Design
 
-**Status:** Initial MVP proposal. Agent discovery endpoints are implemented; other resources remain planned.
+**Status:** Agent discovery and operational health endpoints are implemented; other resources remain planned.
 
 ## Conventions
 
@@ -11,6 +11,12 @@
 - Validate inputs with Pydantic and keep response schemas explicit.
 - Return a consistent error shape with a stable code, safe message, and optional field details.
 - Do not expose host filesystem paths, secrets, raw environment values, or internal stack traces.
+
+## Operational health
+
+- `GET /health` — liveness probe; confirms the API process is responding.
+- `GET /health/ready` — readiness probe; returns ready only when PostgreSQL answers a simple query. Database errors are returned in the standard safe error shape.
+- Health probes are operational endpoints and are not versioned under `/api/v1`.
 
 ## Initial resources
 

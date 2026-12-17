@@ -5,12 +5,12 @@
 ## Current status
 
 - Current phase: Backend persistence and agent registry
-- Current milestone: Read-only agent discovery API
+- Current milestone: API operational health probes
 - Git branch: `main`
 - Latest pushed commit: `41ced8e` (`test: cover agent registry operations`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
 - Applied migration: `120faa731732` (`create agent cards table`)
-- Current working changes: Agent discovery routes, schemas, route tests, and HTTPX test dependency; not committed yet
+- Current working changes: Health routes, response schema, tests, and API documentation; not committed yet
 
 ## Completed
 
@@ -26,6 +26,7 @@
 - Added PostgreSQL-backed tests for registry registration, retrieval, active capability filtering, deactivation, blank capability validation, and unknown agent IDs. The test fixture rolls its transaction back after each test.
 - Added read-only FastAPI endpoints to list active agents, optionally filter by capability, and retrieve an active agent by UUID. Missing or inactive agents return a structured 404; invalid inputs return a structured 422.
 - Added API integration tests for the agent routes and `httpx2` as the FastAPI test client dependency.
+- Added `/health` liveness and `/health/ready` database-readiness endpoints with safe structured failure responses.
 
 ## Current verification
 
@@ -33,16 +34,16 @@
 - Alembic reports revision `120faa731732 (head)`.
 - PostgreSQL contains `agent_cards` and `alembic_version` tables.
 - Ruff lint and formatting checks pass; Pyright reports zero errors, warnings, and information messages.
-- Full pytest suite: 82 passed.
+- Full pytest suite: 84 passed.
 
 ## Not started
 
-- FastAPI routes for agent registration; public self-registration remains intentionally unavailable.
+- Repository registration and run endpoints; repository authorization/onboarding must be defined first.
 - Repository registration and run endpoints
 - Agent implementations, model gateway, orchestration, repository tools, and sandbox
 - Dashboard, deployment, and end-to-end evaluation
 
 ## Next
 
-- Add repository registration and run endpoints after defining their persistence contracts.
+- Define a controlled authorized repository onboarding boundary before adding repository and run APIs.
 - Keep the registry service transaction-neutral; API or worker boundaries own commit and rollback.
