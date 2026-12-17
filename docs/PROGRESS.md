@@ -10,7 +10,7 @@
 - Latest pushed commit: `1bb66d8` (`feat: add agent registry persistence and migration`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
 - Applied migration: `120faa731732` (`create agent cards table`)
-- Current working changes: `apps/api/src/aetherforge_api/registry.py` and this progress file; not committed yet
+- Current working changes: PostgreSQL-backed registry tests and this progress file; not committed yet
 
 ## Completed
 
@@ -23,6 +23,7 @@
 - Added the SQLAlchemy declarative base and `agent_cards` ORM model.
 - Configured Alembic, generated the initial `agent_cards` migration, applied it, and verified the database tables and current revision.
 - Added registry operations to register an agent, retrieve one by ID, list active agents by capability, and deactivate an agent. These operations flush changes but leave transaction commit or rollback to the caller.
+- Added PostgreSQL-backed tests for registry registration, retrieval, active capability filtering, deactivation, blank capability validation, and unknown agent IDs. The test fixture rolls its transaction back after each test.
 
 ## Current verification
 
@@ -30,11 +31,10 @@
 - Alembic reports revision `120faa731732 (head)`.
 - PostgreSQL contains `agent_cards` and `alembic_version` tables.
 - Ruff lint and formatting checks pass; Pyright reports zero errors, warnings, and information messages.
-- Registry behavior tests have not been added or run yet.
+- Full pytest suite: 77 passed.
 
 ## Not started
 
-- Automated tests for registry operations
 - FastAPI routes for agent registration and discovery
 - Repository registration and run endpoints
 - Agent implementations, model gateway, orchestration, repository tools, and sandbox
@@ -42,6 +42,5 @@
 
 ## Next
 
-- Add focused tests for the registry operations using PostgreSQL-backed test setup.
-- Expose the registry through API routes after its behavior is covered.
+- Expose the tested registry operations through API routes.
 - Keep the registry service transaction-neutral; API or worker boundaries own commit and rollback.
