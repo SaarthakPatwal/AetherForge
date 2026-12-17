@@ -22,6 +22,7 @@ class RepositoryRecord(Base):
 
     __tablename__ = "repositories"
     __table_args__ = (
+        UniqueConstraint("id", "owner_id", name="uq_repositories_id_owner"),
         UniqueConstraint(
             "owner_id",
             "source_type",

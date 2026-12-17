@@ -1,6 +1,6 @@
 # Data Model
 
-**Status:** Logical schema; `agent_cards`, `users`, and `repositories` have SQLAlchemy models and migrations. Run models remain planned.
+**Status:** `agent_cards`, `users`, `repositories`, `runs`, and `run_events` have SQLAlchemy models and applied migrations. Task, evidence, test execution, patch, and review persistence remain planned.
 
 ## Design principles
 
@@ -20,10 +20,10 @@
 | `users` | `id`, `provider_subject`, `created_at`, `status` | Owner of repositories and runs. Authentication provider choice is deferred. |
 | `repositories` | `id`, `owner_id`, `display_name`, `source_type`, `provider_repo_id`, `default_ref`, `status`, timestamps | Registered authorized repository metadata. Do not expose arbitrary local paths in API responses. |
 | `agent_cards` | `id`, `version`, `name`, `capabilities`, `input_schema`, `output_schema`, `allowed_tools`, `authorization_scopes`, `availability`, `active` | Versioned registry entries used during selection. |
-| `runs` | `id`, `owner_id`, `repository_id`, `objective`, `status`, `limits`, `base_revision`, `created_at`, `updated_at`, `ended_at` | Top-level repair execution. |
+| `runs` | `id`, `owner_id`, `repository_id`, `objective`, `status`, `max_duration_seconds`, `max_retries`, `max_tool_calls`, `base_revision`, timestamps | Top-level repair execution with database-validated limits and lifecycle status. A composite foreign key ensures the repository belongs to the run owner. |
 | `tasks` | `id`, `run_id`, `parent_task_id`, `task_type`, `status`, `assigned_agent_id`, `assigned_agent_version`, `input`, `result`, `attempt_count`, timestamps | Delegated work and typed task outcomes. |
 | `task_dependencies` | `task_id`, `depends_on_task_id` | Many-to-many task dependency edges; prevent self-dependencies and cycles in domain validation. |
-| `run_events` | `id`, `run_id`, `sequence`, `event_type`, `actor_type`, `actor_id`, `payload`, `created_at` | Append-oriented audit/event history; unique `(run_id, sequence)`. |
+| `run_events` | `id`, `run_id`, `sequence`, `event_type`, `summary`, `occurred_at` | Append-oriented event history; sequence is positive and unique within a run. Event summaries are concise; arbitrary tool output is not stored here. |
 | `evidence` | `id`, `run_id`, `task_id`, `kind`, `source_ref`, `summary`, `artifact_ref`, `content_hash`, `metadata`, `created_at` | File/line citations, tool outputs, test evidence, and reviewer findings. |
 | `test_executions` | `id`, `run_id`, `phase`, `command_profile`, `exit_code`, `duration_ms`, `stdout_ref`, `stderr_ref`, `started_at`, `ended_at` | Baseline and patched test execution metadata. The client does not provide unrestricted commands. |
 | `patch_proposals` | `id`, `run_id`, `base_revision`, `diff_ref`, `diff_hash`, `status`, `created_at` | Proposed patch, not an applied external change. |
@@ -50,8 +50,10 @@ erDiagram
 
 - Index `runs(owner_id, created_at)` and `runs(status, updated_at)` for history and worker selection.
 - Unique `agent_cards(name, version)`.
-- Unique `run_events(run_id, sequence)`.
-- Foreign key all run-owned records to `runs`; define deletion/retention behavior before enabling account deletion.
+- Unique `run_events(run_id, sequence)` (implemented).
+- Composite foreign key from each run to `(repository_id, owner_id)` ensures the owner owns the repository (implemented).
+- Run events reference `runs` with deletion restricted to preserve audit history (implemented).
+- Add foreign keys from future run-owned records to `runs`; define retention before enabling account deletion.
 - Add database constraints for valid enum-like states and review decisions where appropriate.
 - Add indexes for repository ownership and agent capability lookup only after query patterns are known.
 
