@@ -4,13 +4,13 @@
 
 ## Current status
 
-- Current phase: Backend persistence and agent registry
-- Current milestone: API operational health probes
+- Current phase: Backend persistence and repository onboarding
+- Current milestone: Repository onboarding boundary
 - Git branch: `main`
-- Latest pushed commit: `41ced8e` (`test: cover agent registry operations`)
+- Latest implementation commit: `f6f83ca` (`feat: add API health endpoints`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
 - Applied migration: `120faa731732` (`create agent cards table`)
-- Current working changes: Health routes, response schema, tests, and API documentation; not committed yet
+- Current working changes: Repository onboarding decision and related design documentation; not committed yet
 
 ## Completed
 
@@ -27,6 +27,7 @@
 - Added read-only FastAPI endpoints to list active agents, optionally filter by capability, and retrieve an active agent by UUID. Missing or inactive agents return a structured 404; invalid inputs return a structured 422.
 - Added API integration tests for the agent routes and `httpx2` as the FastAPI test client dependency.
 - Added `/health` liveness and `/health/ready` database-readiness endpoints with safe structured failure responses.
+- Accepted the local demo repository boundary: only administrator-allowlisted public GitHub repository IDs are eligible; clients use opaque AetherForge UUIDs; public self-registration, private repositories, and execution before sandbox readiness remain out of scope.
 
 ## Current verification
 
@@ -38,12 +39,11 @@
 
 ## Not started
 
-- Repository registration and run endpoints; repository authorization/onboarding must be defined first.
 - Repository registration and run endpoints
 - Agent implementations, model gateway, orchestration, repository tools, and sandbox
 - Dashboard, deployment, and end-to-end evaluation
 
 ## Next
 
-- Define a controlled authorized repository onboarding boundary before adding repository and run APIs.
+- Add repository and demo-owner persistence models plus a trusted allowlist seed workflow; keep public registration disabled until authentication is implemented.
 - Keep the registry service transaction-neutral; API or worker boundaries own commit and rollback.

@@ -17,6 +17,7 @@ Treat user objectives, repository content, test code, model output, tool output,
 ## Repository handling
 
 - Register repositories through an explicit authorized workflow.
+- For the local MVP demo, seed only administrator-allowlisted public GitHub repositories identified by provider-assigned numeric IDs; public self-registration and private repositories are out of scope until authentication and provider authorization are implemented.
 - Use opaque repository IDs in the API; do not accept arbitrary host filesystem paths in run requests.
 - Work in a temporary isolated copy or worktree, pinned to a recorded base revision.
 - Limit accessible files to the registered repository and required metadata.

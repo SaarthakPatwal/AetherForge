@@ -1,6 +1,6 @@
 # Data Model
 
-**Status:** Proposed logical schema. Physical SQLAlchemy models and migrations are a later milestone.
+**Status:** Logical schema; `agent_cards` has an implemented SQLAlchemy model and applied migration. Repository and run models remain planned.
 
 ## Design principles
 

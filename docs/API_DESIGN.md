@@ -22,11 +22,11 @@
 
 ### Repository registration
 
-- `POST /api/v1/repositories` — register an authorized repository through the selected onboarding flow.
-- `GET /api/v1/repositories` — list repositories available to the current user.
-- `GET /api/v1/repositories/{repository_id}` — retrieve safe repository metadata.
+- `POST /api/v1/repositories` — not enabled for public clients; a trusted seed/admin workflow registers only allowlisted public GitHub repository IDs.
+- `GET /api/v1/repositories` — list repositories available to the controlled local demo identity.
+- `GET /api/v1/repositories/{repository_id}` — retrieve safe metadata by AetherForge's opaque UUID.
 
-Repository onboarding is a design dependency. The API should accept an opaque repository ID when starting a run, not an arbitrary host path. The onboarding method and access token handling remain deferred decisions.
+The local demo allowlists GitHub's provider-assigned numeric repository IDs. Clients never submit GitHub URLs, local filesystem paths, or access tokens. Private repositories and hosted user ownership require a later GitHub App or OAuth authorization flow. Run requests accept only an opaque AetherForge repository UUID.
 
 ### Agent registry
 

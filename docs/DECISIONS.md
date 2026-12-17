@@ -66,12 +66,19 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Reason:** Demonstrate the core value within the user's target timeline.
 - **Consequence:** Defer fine-tuning, financial-risk scenarios, unrestricted repository execution, and advanced marketplace ranking.
 
+## ADR-010: Allowlisted public repositories for the local demo
+
+- **Status:** Accepted for the local MVP demo
+- **Decision:** Initially support only public GitHub repositories that an administrator has explicitly allowlisted by GitHub's provider-assigned numeric repository ID. API clients use an AetherForge repository UUID after registration; they do not submit provider URLs, arbitrary host paths, or credentials.
+- **Reason:** This supports a controlled end-to-end demo while user authentication and provider authorization are deferred.
+- **Consequence:** Public self-registration is unavailable. Repository registration is performed by a trusted seed/admin workflow that verifies the allowlist. Private repositories require a later GitHub App or OAuth integration with credentials held in secret management. Repository code execution remains gated on the isolated sandbox milestone.
+
 ## Deferred decisions
 
 - Model provider and model identifier.
 - Durable queue/worker technology and retry semantics.
 - Public hosting vendor, domain, and managed database plan.
-- Repository onboarding method (local registration, provider OAuth, or allowlisted demo repositories).
+- Hosted user authentication and provider authorization for private repositories (GitHub App or OAuth).
 - Artifact storage provider and retention period.
 - Public user authentication provider and authorization model.
 
