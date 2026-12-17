@@ -28,6 +28,8 @@
 
 The local demo allowlists GitHub's provider-assigned numeric repository IDs. Clients never submit GitHub URLs, local filesystem paths, or access tokens. Private repositories and hosted user ownership require a later GitHub App or OAuth authorization flow. Run requests accept only an opaque AetherForge repository UUID.
 
+To seed local demo metadata, configure `AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES` in the ignored `.env` as a JSON array, for example `[ {"provider_repo_id": "123456789", "display_name": "Example", "default_ref": "main"} ]`. From the repository root in PowerShell, set `$env:PYTHONPATH = "apps/api/src;packages/aetherforge_core/src"` and run `uv run python -m aetherforge_api.seed_repositories`. The command stores metadata only; it does not clone a repository or execute its code. An empty allowlist is rejected.
+
 ### Agent registry
 
 - `GET /api/v1/agents` — list active agent cards; an optional `capability` query parameter filters the results.

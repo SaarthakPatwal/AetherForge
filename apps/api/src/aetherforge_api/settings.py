@@ -1,6 +1,32 @@
 """Application settings loaded from environment variables."""
 
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _empty_allowlist() -> list[AllowedGitHubRepository]:
+    """Create the default empty demo repository allowlist."""
+    return []
+
+
+class AllowedGitHubRepository(BaseModel):
+    """Administrator-approved public GitHub repository metadata."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider_repo_id: str = Field(pattern=r"^[0-9]+$", min_length=1, max_length=32)
+    display_name: str = Field(min_length=1, max_length=200)
+    default_ref: str = Field(default="main", min_length=1, max_length=255)
+
+    @field_validator("display_name", "default_ref")
+    @classmethod
+    def reject_blank_values(cls, value: str) -> str:
+        """Reject whitespace-only metadata values."""
+        if not value.strip():
+            raise ValueError("Value must not be blank.")
+        return value
 
 
 class Settings(BaseSettings):
@@ -17,6 +43,22 @@ class Settings(BaseSettings):
     postgres_password: str
     postgres_host: str = "localhost"
     postgres_port: int = 5432
+    demo_owner_subject: str = Field(
+        default="local-demo",
+        validation_alias="AETHERFORGE_DEMO_OWNER_SUBJECT",
+    )
+    allowed_github_repositories: list[AllowedGitHubRepository] = Field(
+        default_factory=_empty_allowlist,
+        validation_alias="AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES",
+    )
+
+    @model_validator(mode="after")
+    def ensure_unique_allowlisted_repository_ids(self) -> Self:
+        """Prevent ambiguous entries in the administrator allowlist."""
+        repository_ids = [repo.provider_repo_id for repo in self.allowed_github_repositories]
+        if len(repository_ids) != len(set(repository_ids)):
+            raise ValueError("Allowlisted GitHub repository IDs must be unique.")
+        return self
 
 
 settings = Settings()  # pyright: ignore[reportCallIssue]  # Values load from environment.
