@@ -5,9 +5,9 @@
 ## Current status
 
 - Current phase: Agent-swarm workflow foundation
-- Current milestone: Transaction-neutral task planning and assignment operations
+- Current milestone: Owner-scoped run task inspection endpoint
 - Git branch: `main`
-- Latest completed implementation commit: `ee9fdad` (`feat: add task and assignment persistence`); task-store operations are prepared for commit
+- Latest completed implementation commit: `e952931` (`feat: add run task inspection endpoint`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
 - Applied migration: `5ce003801216` (`add task and assignment persistence`)
 
@@ -22,7 +22,8 @@
 - Added SQLAlchemy models and migrations for agent cards, users, repositories, runs, run events, tasks, task assignments, and task dependencies.
 - Added agent registry operations and discovery routes, health endpoints, trusted repository allowlisting and seeding, and owner-scoped repository catalog routes.
 - Added transaction-neutral run persistence operations and initial run API routes for create/list/detail/event history under the controlled local demo identity.
-- Added transaction-neutral task operations to create a task, add a dependency, and assign the task to an agent version.
+- Added transaction-neutral task operations to create and list run tasks, add a dependency, and assign the task to an agent version.
+- Added an owner-scoped `GET /api/v1/runs/{run_id}/tasks` endpoint that returns task details, dependency IDs, and assignment history pinned to agent versions; unknown or other-owner runs return 404.
 - Task creation verifies the task objective matches the owned run. Dependency insertion checks the graph to prevent multi-task cycles and is idempotent for an existing edge.
 - Agent assignment requires a pending task, an active and available agent version, and a match for every required task capability. Successful operations append concise run events.
 - Task mutations lock the run row where needed, reject terminal runs, flush but never commit, and leave transaction completion to the caller.
@@ -32,12 +33,12 @@
 
 - Alembic reports revision `5ce003801216 (head)` and `alembic check` reports no schema drift.
 - Ruff lint and formatting checks pass; Pyright reports zero errors, warnings, and information messages.
-- Full pytest suite: 135 passed.
+- Full pytest suite: 139 passed, including task inspection route tests.
 - The local `.env` is ignored and was not included in repository changes.
 
 ## Not started
 
-- Task API endpoints and planner/worker orchestration
+- Planner/worker orchestration
 - Evidence, test execution, patch, and review persistence
 - SSE streaming, repository tools, and sandbox
 - Fine-tuning, dashboard, deployment, and end-to-end evaluation

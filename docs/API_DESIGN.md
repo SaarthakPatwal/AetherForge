@@ -1,6 +1,6 @@
 # API Design
 
-**Status:** Agent discovery, operational health, repository catalog, and initial run endpoints are implemented. SSE streaming and the remaining run resources are planned.
+**Status:** Agent discovery, operational health, repository catalog, initial run endpoints, and task inspection are implemented. SSE streaming and the remaining run resources are planned.
 
 ## Conventions
 

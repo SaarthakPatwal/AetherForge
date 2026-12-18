@@ -167,6 +167,24 @@ def assign_task_to_agent(
     return record
 
 
+def list_run_tasks(
+    session: Session,
+    *,
+    owner_id: UUID,
+    run_id: UUID,
+) -> tuple[TaskRecord, ...] | None:
+    """List tasks for an owned run in stable creation order."""
+    run = _get_owned_run(session, owner_id=owner_id, run_id=run_id, lock=False)
+    if run is None:
+        return None
+    statement = (
+        select(TaskRecord)
+        .where(TaskRecord.run_id == run_id)
+        .order_by(TaskRecord.created_at, TaskRecord.id)
+    )
+    return tuple(session.scalars(statement).all())
+
+
 def _require_mutable_run(run: RunRecord) -> None:
     """Reject task planning changes after a run reaches a terminal state."""
     if run.status not in {"queued", "planning", "executing"}:
