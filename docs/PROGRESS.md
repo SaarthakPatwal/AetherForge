@@ -1,15 +1,15 @@
 # AetherForge Development Progress
 
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 
 ## Current status
 
 - Current phase: Backend persistence and repository onboarding
-- Current milestone: Run and run-event persistence
+- Current milestone: Transaction-neutral run persistence operations
 - Git branch: `main`
-- Latest completed implementation commit: `d51afae` (`feat: add read-only repository catalog API`); run persistence changes are prepared for commit
+- Latest completed implementation commit: `799f03d` (`feat: add run persistence models`); run-store changes are prepared for commit
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
-- Applied migration: `bfc12e042528` (`add run and run event persistence`)
+- Applied migration: `1df4fede3a87` (`add objective identifier to runs`), following the run and event schema migration
 
 ## Completed
 
@@ -21,30 +21,28 @@
 - Added API settings, a SQLAlchemy engine, and a session factory.
 - Added SQLAlchemy models and migrations for agent cards, users, repositories, runs, and run events.
 - Added agent registry operations and read-only discovery routes, plus liveness and database-readiness endpoints.
-- Added the trusted demo repository allowlist seed workflow and read-only repository catalog routes. These use opaque AetherForge UUIDs and never accept arbitrary paths or clone repository content.
-- Added `RunRecord` with owner/repository IDs, objective, lifecycle status, bounded execution limits, and timestamps.
-- Added `RunEventRecord` with a per-run ordered sequence, event type, concise summary, and occurrence timestamp.
-- Added a composite foreign key so PostgreSQL rejects a run that pairs one owner's ID with another owner's repository.
-- Added database constraints for valid statuses, nonblank objectives and event text, positive execution limits, nonnegative retry limits, and unique positive event sequences.
-- Kept run persistence separate from API routes; no run submission or execution endpoint exists yet.
+- Added trusted allowlist seeding and read-only repository catalog routes. These use opaque AetherForge UUIDs and do not accept arbitrary paths or clone repository content.
+- Added transaction-neutral `create_run`, `get_run`, `append_run_event`, and `list_run_events` operations.
+- Run creation verifies the owner and repository are active and related, persists the Objective UUID and bounded RunLimits, and records the initial `run.queued` event.
+- Event appends lock the parent run row while assigning the next sequence, preserving per-run ordering under concurrent writers. A unique database constraint remains the final guard.
+- The persistence operations flush but never commit; the API or worker transaction boundary owns commit and rollback.
+- Added PostgreSQL integration tests for run state, objective IDs, owner/repository matching, active repository checks, owner-scoped reads, event ordering, and transaction behavior.
 
 ## Current verification
 
-- Alembic reports revision `bfc12e042528 (head)`.
-- `alembic check` reports no schema drift.
+- Alembic reports revision `1df4fede3a87 (head)` and `alembic check` reports no schema drift.
 - Ruff lint and formatting checks pass; Pyright reports zero errors, warnings, and information messages.
-- Full pytest suite: 105 passed.
+- Full pytest suite: 111 passed.
 - The local `.env` is ignored and was not included in repository changes.
 
 ## Not started
 
-- Transaction-neutral run creation, retrieval, and event persistence operations
-- Run API endpoints
+- Run API request/response schemas and routes
 - Task, evidence, test execution, patch, and review persistence
 - Agent implementations, model gateway, orchestration, repository tools, and sandbox
 - Fine-tuning, dashboard, deployment, and end-to-end evaluation
 
 ## Next
 
-- Add transaction-neutral database operations for creating and retrieving runs and appending run events; then test ordering, ownership scoping, and lifecycle updates before exposing run API routes.
+- Add run API schemas and routes using the persistence operations, with the controlled demo identity, repository ownership checks, and clear error responses.
 - Keep repository enrollment restricted to the trusted allowlist until authentication and provider authorization are in place.

@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
 )
@@ -30,6 +31,7 @@ class RunRecord(Base):
             name="fk_runs_repository_owner",
             ondelete="RESTRICT",
         ),
+        UniqueConstraint("objective_id", name="uq_runs_objective_id"),
         CheckConstraint(
             "status IN ('queued', 'planning', 'executing', 'verifying', "
             "'awaiting_review', 'completed', 'failed', 'cancelled', 'needs_investigation')",
@@ -52,6 +54,7 @@ class RunRecord(Base):
         nullable=False,
     )
     repository_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    objective_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
     objective: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
     max_duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False)

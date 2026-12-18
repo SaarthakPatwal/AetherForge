@@ -1,0 +1,154 @@
+"""Transaction-neutral persistence operations for repair runs and events."""
+
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from aetherforge_core.domain.objective import Objective
+from aetherforge_core.domain.run_event import RunEvent
+from aetherforge_core.domain.run_limits import RunLimits
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from aetherforge_api.models import RepositoryRecord, RunEventRecord, RunRecord, UserRecord
+
+
+def create_run(
+    session: Session,
+    *,
+    owner_id: UUID,
+    objective: Objective,
+    limits: RunLimits,
+    base_revision: str | None = None,
+) -> RunRecord:
+    """Create a queued run and its initial event without committing the transaction.
+
+    The owner and repository must both be active, and the repository must belong
+    to the owner. The caller controls commit or rollback.
+    """
+    repository_id = session.scalar(
+        select(RepositoryRecord.id)
+        .join(UserRecord, RepositoryRecord.owner_id == UserRecord.id)
+        .where(
+            RepositoryRecord.id == objective.repository_id,
+            RepositoryRecord.owner_id == owner_id,
+            RepositoryRecord.status == "active",
+            UserRecord.status == "active",
+        )
+    )
+    if repository_id is None:
+        raise ValueError("Active repository not found for owner.")
+
+    run = RunRecord(
+        owner_id=owner_id,
+        repository_id=objective.repository_id,
+        objective_id=objective.id,
+        objective=objective.description,
+        status="queued",
+        max_duration_seconds=limits.max_duration_seconds,
+        max_retries=limits.max_retries,
+        max_tool_calls=limits.max_tool_calls,
+        base_revision=base_revision,
+    )
+    session.add(run)
+    session.flush()
+    event = append_run_event(
+        session,
+        run_id=run.id,
+        owner_id=owner_id,
+        event_type="run.queued",
+        summary="Run accepted and queued.",
+    )
+    if event is None:
+        raise RuntimeError("Newly created run could not be found for event recording.")
+    return run
+
+
+def get_run(session: Session, *, owner_id: UUID, run_id: UUID) -> RunRecord | None:
+    """Return a run only when it belongs to the requested active owner."""
+    statement = (
+        select(RunRecord)
+        .join(UserRecord, RunRecord.owner_id == UserRecord.id)
+        .where(
+            RunRecord.id == run_id,
+            RunRecord.owner_id == owner_id,
+            UserRecord.status == "active",
+        )
+    )
+    return session.scalar(statement)
+
+
+def append_run_event(
+    session: Session,
+    *,
+    run_id: UUID,
+    owner_id: UUID,
+    event_type: str,
+    summary: str,
+) -> RunEventRecord | None:
+    """Append the next ordered event for an owned run without committing.
+
+    Locking the run row serializes sequence allocation among concurrent writers.
+    The database's unique `(run_id, sequence)` constraint remains the final guard.
+    """
+    run = session.scalar(
+        select(RunRecord)
+        .join(UserRecord, RunRecord.owner_id == UserRecord.id)
+        .where(
+            RunRecord.id == run_id,
+            RunRecord.owner_id == owner_id,
+            UserRecord.status == "active",
+        )
+        .with_for_update(of=RunRecord)
+    )
+    if run is None:
+        return None
+
+    last_sequence = session.scalar(
+        select(func.max(RunEventRecord.sequence)).where(RunEventRecord.run_id == run_id)
+    )
+    event = RunEvent(
+        id=uuid4(),
+        run_id=run_id,
+        sequence=(last_sequence or 0) + 1,
+        event_type=event_type,
+        occurred_at=datetime.now(UTC),
+        summary=summary,
+    )
+    record = RunEventRecord(
+        id=event.id,
+        run_id=event.run_id,
+        sequence=event.sequence,
+        event_type=event.event_type,
+        summary=event.summary,
+        occurred_at=event.occurred_at,
+    )
+    session.add(record)
+    session.flush()
+    return record
+
+
+def list_run_events(
+    session: Session,
+    *,
+    owner_id: UUID,
+    run_id: UUID,
+) -> tuple[RunEventRecord, ...] | None:
+    """List events in sequence order, or return ``None`` for an unowned run."""
+    owned_run_id = session.scalar(
+        select(RunRecord.id)
+        .join(UserRecord, RunRecord.owner_id == UserRecord.id)
+        .where(
+            RunRecord.id == run_id,
+            RunRecord.owner_id == owner_id,
+            UserRecord.status == "active",
+        )
+    )
+    if owned_run_id is None:
+        return None
+
+    statement = (
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == run_id)
+        .order_by(RunEventRecord.sequence)
+    )
+    return tuple(session.scalars(statement).all())

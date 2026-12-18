@@ -1,6 +1,6 @@
 """PostgreSQL integration tests for run and event persistence constraints."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from aetherforge_api.models import RepositoryRecord, RunEventRecord, RunRecord, UserRecord
@@ -51,6 +51,7 @@ def new_run(
     return RunRecord(
         owner_id=owner_id,
         repository_id=repository_id,
+        objective_id=uuid4(),
         objective=objective,
         status=status,
         max_duration_seconds=duration,
