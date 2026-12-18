@@ -7,7 +7,7 @@
 - Current phase: Agent-swarm workflow foundation
 - Current milestone: Owner-scoped run task inspection endpoint
 - Git branch: `main`
-- Latest completed implementation commit: `e952931` (`feat: add run task inspection endpoint`)
+- Task inspection milestone commit: `c91512b` (`feat: add run task inspection endpoint`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
 - Applied migration: `5ce003801216` (`add task and assignment persistence`)
 
