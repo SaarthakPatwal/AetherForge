@@ -19,7 +19,7 @@ flowchart TD
     U[Developer] --> W[Next.js dashboard]
     W --> A[FastAPI API]
     A --> DB[(PostgreSQL)]
-    A --> Q[Run queue or worker handoff]
+    A --> Q[PostgreSQL queued-run polling]
     Q --> O[Bounded orchestrator]
     O <--> R[Agent registry]
     O --> P[Planner]
@@ -38,27 +38,27 @@ flowchart TD
     H --> A
 ```
 
-The exact queue implementation is deferred until the worker milestone. Runs must not depend on an HTTP request remaining open; the API accepts a run, while a worker executes it and persists progress.
+The local worker polls PostgreSQL for queued runs and claims one with `FOR UPDATE SKIP LOCKED`. The API request does not remain open during planning. Hosted queue technology and recovery leases remain deferred until deployment requirements are measured.
 
 ## Component responsibilities
 
 - **Web dashboard:** repository selection, objective submission, run progress, recruited agents, patch diff, test evidence, unresolved concerns, and review controls.
 - **FastAPI API:** request validation, authorization, run lifecycle endpoints, result delivery, and review-decision recording.
-- **Run worker and orchestrator:** bounded planning and delegation, state transitions, retries, checkpoints, cancellation, human pauses, and termination.
+- **Run worker and orchestrator:** the local worker polls and claims runs, generates a deterministic plan, and persists tasks and agent assignments. Retries, checkpoints, cancellation, human pauses, and recovery remain planned.
 - **Agent registry:** structured capability cards, schema and permission checks, availability filtering, and explainable selection decisions.
 - **Agents:** Planner, Repository/Coding, Testing, and Reviewer. The reviewer must independently assess the coder's output.
 - **Repository tools:** scoped tree/search/read/status/diff and patch operations against an approved temporary working copy.
 - **Test runner:** executes selected tests with resource, time, filesystem, and network restrictions.
-- **Model gateway:** provider-independent `LLMClient` with one real provider and a deterministic fake implementation for development and tests.
+- **Model gateway:** the provider-independent `PlannerModel` protocol currently uses a deterministic fake. A live model provider and coding/review model adapters remain future work.
 - **PostgreSQL:** durable records for repositories, agent cards, runs, tasks, evidence references, test executions, and review decisions.
 
 ## Run lifecycle and data flow
 
 1. The user selects a registered repository and submits an objective plus run limits.
 2. The API validates authorization and input, creates a run, and returns its ID.
-3. A worker claims the run and the orchestrator identifies required capabilities.
-4. The registry filters eligible agents by capability, schema, availability, and permission.
-5. The Planner defines tasks, dependencies, and completion criteria.
+3. A worker claims the run and records the transition to planning.
+4. The planner returns a validated task plan; the local development model is deterministic and provider-independent.
+5. The registry selects active, available agents matching each task capability; tasks, dependencies, assignments, and the transition to executing are persisted together.
 6. Repository tools inspect a temporary working copy and return source references.
 7. The coding agent proposes a patch. The Testing agent records baseline results and runs relevant tests against the patched copy.
 8. The Reviewer checks the diagnosis, diff, test evidence, contradictions, and unresolved risks independently.

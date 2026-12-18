@@ -1,5 +1,6 @@
 """Database operations for the versioned agent registry."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from aetherforge_core.domain.agent_card import AgentCard
@@ -72,6 +73,28 @@ def list_active_agents_for_capability(
     )
     records = session.scalars(statement).all()
     return tuple(_to_domain(record) for record in records)
+
+
+def select_available_agent_for_capabilities(
+    session: Session,
+    required_capabilities: Sequence[str],
+) -> AgentCard | None:
+    """Choose the first active, available agent satisfying every capability."""
+    if not required_capabilities or any(not item.strip() for item in required_capabilities):
+        raise ValueError("At least one nonblank required capability is needed.")
+
+    statement = (
+        select(AgentCardRecord)
+        .where(
+            AgentCardRecord.active.is_(True),
+            AgentCardRecord.availability == "available",
+            AgentCardRecord.capabilities.contains(list(required_capabilities)),
+        )
+        .order_by(AgentCardRecord.name, AgentCardRecord.version, AgentCardRecord.id)
+        .limit(1)
+    )
+    record = session.scalar(statement)
+    return _to_domain(record) if record is not None else None
 
 
 def deactivate_agent(session: Session, agent_id: UUID) -> bool:

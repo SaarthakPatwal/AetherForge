@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 import pytest
+from aetherforge_api.models import AgentCardRecord
 from aetherforge_api.registry import (
     deactivate_agent,
     get_agent,
@@ -10,17 +11,18 @@ from aetherforge_api.registry import (
     register_agent,
 )
 from aetherforge_core.domain.agent_card import AgentCard
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 
 def make_agent_card(
-    name: str = "Python Repair Agent",
+    name: str | None = None,
     capabilities: tuple[str, ...] = ("python.repair",),
 ) -> AgentCard:
     """Create a valid agent card with a unique identity."""
     return AgentCard(
         id=uuid4(),
-        name=name,
+        name=name or f"Registry Test Agent {uuid4().hex}",
         version="1.0.0",
         capabilities=capabilities,
         allowed_tools=("pytest",),
@@ -38,6 +40,7 @@ def test_register_and_get_agent_round_trip(db_session: Session) -> None:
 
 
 def test_list_active_agents_filters_by_capability_and_status(db_session: Session) -> None:
+    db_session.execute(update(AgentCardRecord).values(active=False))
     first = make_agent_card(name="Alpha Agent")
     inactive = make_agent_card(name="Beta Agent")
     other_capability = make_agent_card(
@@ -59,6 +62,7 @@ def test_list_active_agents_rejects_blank_capability(db_session: Session) -> Non
 
 
 def test_deactivate_agent_keeps_record_retrievable(db_session: Session) -> None:
+    db_session.execute(update(AgentCardRecord).values(active=False))
     agent_card = make_agent_card()
     register_agent(db_session, agent_card)
 

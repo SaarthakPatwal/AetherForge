@@ -1,0 +1,227 @@
+"""PostgreSQL integration tests for run planning and agent selection."""
+
+from uuid import UUID, uuid4
+
+from aetherforge_api.models import (
+    AgentCardRecord,
+    RepositoryRecord,
+    RunEventRecord,
+    RunRecord,
+    TaskAssignmentRecord,
+    TaskDependencyRecord,
+    TaskRecord,
+    UserRecord,
+)
+from aetherforge_api.planning import persist_run_plan
+from aetherforge_api.repository_seeding import seed_demo_repositories
+from aetherforge_api.run_store import claim_next_queued_run, create_run
+from aetherforge_api.seed_agents import seed_demo_agents
+from aetherforge_api.settings import AllowedGitHubRepository, settings
+from aetherforge_api.worker import RunWorker
+from aetherforge_core.domain.fake_planner_model import DeterministicFakePlannerModel
+from aetherforge_core.domain.objective import Objective
+from aetherforge_core.domain.run_limits import RunLimits
+from aetherforge_core.domain.task_plan import TaskPlan
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+
+def create_queued_run(session: Session) -> tuple[UUID, RunRecord]:
+    """Create an isolated demo owner and queued repair run."""
+    owner_subject = f"planner-test-{uuid4()}"
+    seed_demo_repositories(
+        session,
+        owner_subject=owner_subject,
+        repositories=[
+            AllowedGitHubRepository(
+                provider_repo_id=f"{uuid4().int % 1_000_000_000:09d}",
+                display_name="Planner integration repository",
+            )
+        ],
+    )
+    owner = session.scalar(select(UserRecord).where(UserRecord.provider_subject == owner_subject))
+    assert owner is not None
+    repository = session.scalar(
+        select(RepositoryRecord).where(RepositoryRecord.owner_id == owner.id)
+    )
+    assert repository is not None
+    run = create_run(
+        session,
+        owner_id=owner.id,
+        objective=Objective(
+            id=uuid4(),
+            repository_id=repository.id,
+            description="Repair a parser regression.",
+        ),
+        limits=RunLimits(max_duration_seconds=300, max_retries=1, max_tool_calls=10),
+    )
+    return owner.id, run
+
+
+def test_planning_persists_tasks_dependencies_and_capability_assignments(
+    db_session: Session,
+) -> None:
+    owner_id, run = create_queued_run(db_session)
+    assert 0 <= seed_demo_agents(db_session) <= 3
+    assert seed_demo_agents(db_session) == 0
+    worker_sessions = sessionmaker(
+        bind=db_session.connection(),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    assert run.owner_id == owner_id
+    worker = RunWorker(
+        worker_sessions,
+        DeterministicFakePlannerModel(),
+        owner_id=owner_id,
+    )
+
+    assert worker.run_once()
+    db_session.expire(run)
+    assert run.status == "executing"
+    tasks = db_session.scalars(select(TaskRecord).where(TaskRecord.run_id == run.id)).all()
+    dependencies = db_session.scalars(
+        select(TaskDependencyRecord).where(TaskDependencyRecord.run_id == run.id)
+    ).all()
+    assignments = db_session.scalars(
+        select(TaskAssignmentRecord).where(TaskAssignmentRecord.run_id == run.id)
+    ).all()
+    assert len(tasks) == 3
+    assert len(dependencies) == 2
+    assert len(assignments) == 3
+    assert {assignment.agent_version for assignment in assignments} == {"1.0.0"}
+    assert {task.status for task in tasks} == {"assigned"}
+
+    events = db_session.scalars(
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == run.id)
+        .order_by(RunEventRecord.sequence)
+    ).all()
+    assert events[0].event_type == "run.queued"
+    assert events[1].event_type == "run.planning_started"
+    assert events[-1].event_type == "run.execution_started"
+    assert worker.run_once() is False
+    assert db_session.in_transaction()
+
+
+def test_planning_without_a_required_agent_enters_investigation_state(
+    db_session: Session,
+) -> None:
+    owner_id, run = create_queued_run(db_session)
+    for agent in db_session.scalars(select(AgentCardRecord)).all():
+        agent.active = False
+    db_session.flush()
+    claimed = claim_next_queued_run(db_session, owner_id=owner_id)
+    assert claimed is not None
+    plan = DeterministicFakePlannerModel().create_plan(
+        objective_id=run.objective_id,
+        objective=run.objective,
+    )
+
+    result = persist_run_plan(
+        db_session,
+        owner_id=owner_id,
+        run_id=run.id,
+        plan=plan,
+    )
+
+    assert result.status == "needs_investigation"
+    assert db_session.scalars(select(TaskRecord).where(TaskRecord.run_id == run.id)).all() == []
+    last_event = db_session.scalar(
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == run.id)
+        .order_by(RunEventRecord.sequence.desc())
+    )
+    assert last_event is not None
+    assert last_event.event_type == "run.needs_investigation"
+
+
+def test_api_submitted_objective_completes_local_planning_checkpoint(
+    api_client: TestClient,
+    db_session: Session,
+) -> None:
+    seed_demo_repositories(
+        db_session,
+        owner_subject=settings.demo_owner_subject,
+        repositories=[
+            AllowedGitHubRepository(
+                provider_repo_id=f"{uuid4().int % 1_000_000_000:09d}",
+                display_name="HTTP planning checkpoint repository",
+            )
+        ],
+    )
+    owner = db_session.scalar(
+        select(UserRecord).where(UserRecord.provider_subject == settings.demo_owner_subject)
+    )
+    assert owner is not None
+    repository = db_session.scalar(
+        select(RepositoryRecord).where(RepositoryRecord.owner_id == owner.id)
+    )
+    assert repository is not None
+    seed_demo_agents(db_session)
+
+    response = api_client.post(
+        "/api/v1/runs",
+        json={
+            "repository_id": str(repository.id),
+            "objective": "Repair a parser regression.",
+            "limits": {
+                "max_duration_seconds": 300,
+                "max_retries": 1,
+                "max_tool_calls": 10,
+            },
+        },
+    )
+
+    assert response.status_code == 201
+    run_id = UUID(response.json()["id"])
+    worker_sessions = sessionmaker(
+        bind=db_session.connection(),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = RunWorker(
+        worker_sessions,
+        DeterministicFakePlannerModel(),
+        owner_id=owner.id,
+    )
+    assert worker.run_once()
+
+    run = db_session.get(RunRecord, run_id)
+    assert run is not None
+    db_session.expire(run)
+    assert run.status == "executing"
+    assert len(db_session.scalars(select(TaskRecord).where(TaskRecord.run_id == run_id)).all()) == 3
+
+
+class FailingPlannerModel:
+    """A planner fake used to verify safe worker failure handling."""
+
+    def create_plan(self, *, objective_id: UUID, objective: str) -> TaskPlan:
+        del objective_id, objective
+        raise ValueError("Provider detail must not be persisted as an event.")
+
+
+def test_worker_records_planning_failure_without_exposing_provider_error(
+    db_session: Session,
+) -> None:
+    owner_id, run = create_queued_run(db_session)
+    worker_sessions = sessionmaker(
+        bind=db_session.connection(),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = RunWorker(worker_sessions, FailingPlannerModel(), owner_id=owner_id)
+
+    assert worker.run_once()
+    db_session.expire(run)
+    assert run.status == "needs_investigation"
+    last_event = db_session.scalar(
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == run.id)
+        .order_by(RunEventRecord.sequence.desc())
+    )
+    assert last_event is not None
+    assert last_event.event_type == "run.planning_failed"
+    assert "Provider detail" not in last_event.summary

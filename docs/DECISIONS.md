@@ -34,7 +34,7 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 ## ADR-005: Provider-independent model gateway
 
 - **Status:** Accepted
-- **Decision:** Agents depend on an `LLMClient` interface. Start with one real provider and a deterministic fake client.
+- **Decision:** Planning depends on the provider-independent `PlannerModel` protocol. Use a deterministic fake for the local planning checkpoint; add a real provider only after a baseline and cost/security requirements are defined.
 - **Reason:** Supports testing and limits provider coupling.
 - **Consequence:** Store provider/model identifiers and prompt versions with run records; do not claim fine-tuning in the MVP.
 
@@ -73,10 +73,17 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Reason:** This supports a controlled end-to-end demo while user authentication and provider authorization are deferred.
 - **Consequence:** Public self-registration is unavailable. Repository registration is performed by a trusted seed/admin workflow that verifies the allowlist. Private repositories require a later GitHub App or OAuth integration with credentials held in secret management. Repository code execution remains gated on the isolated sandbox milestone.
 
+## ADR-011: PostgreSQL polling for the local worker
+
+- **Status:** Accepted for the local planning checkpoint
+- **Decision:** The local worker claims queued runs from PostgreSQL using row-level `FOR UPDATE SKIP LOCKED`; the API does not hold a request open while planning runs.
+- **Reason:** PostgreSQL already stores canonical run state, so the first worker can run without another queue service.
+- **Consequence:** The local worker has no lease or stale-claim recovery. Select hosted queue, retry, and recovery behavior before deployment.
+
 ## Deferred decisions
 
-- Model provider and model identifier.
-- Durable queue/worker technology and retry semantics.
+- Live model provider and model identifier.
+- Hosted queue/worker technology and retry/recovery semantics.
 - Public hosting vendor, domain, and managed database plan.
 - Hosted user authentication and provider authorization for private repositories (GitHub App or OAuth).
 - Artifact storage provider and retention period.

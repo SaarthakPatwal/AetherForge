@@ -1,6 +1,6 @@
 # API Design
 
-**Status:** Agent discovery, operational health, repository catalog, initial run endpoints, and task inspection are implemented. SSE streaming and the remaining run resources are planned.
+**Status:** Agent discovery, health, repository catalog, run submission/history, task inspection, and local planning workflow are implemented. SSE streaming and later run resources are planned.
 
 ## Conventions
 
@@ -42,7 +42,7 @@ To seed local demo metadata, configure `AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES`
 - `GET /api/v1/runs` — list the controlled demo owner's recent runs with `limit` and `offset` pagination (maximum page size 100).
 - `GET /api/v1/runs/{run_id}` — retrieve run status and summary.
 - `GET /api/v1/runs/{run_id}/events` — return ordered persisted event summaries as JSON. A separate SSE streaming route remains planned.
-- `GET /api/v1/runs/{run_id}/tasks` — list planned/delegated tasks and status.
+- `GET /api/v1/runs/{run_id}/tasks` — list an owned run’s task details, required capabilities, dependency IDs, and assignment history pinned to agent versions.
 - `GET /api/v1/runs/{run_id}/evidence` — list evidence references and findings.
 - `GET /api/v1/runs/{run_id}/diff` — retrieve the proposed patch diff.
 - `GET /api/v1/runs/{run_id}/tests` — retrieve baseline and patched test results.
@@ -67,7 +67,7 @@ Proposed lifecycle states:
 
 `queued → planning → executing → verifying → awaiting_review → completed`
 
-Other terminal or recovery states include `failed`, `cancelled`, and `needs_investigation`. Every state transition records an event. A typed domain contract defines the lifecycle states; transition enforcement and worker-driven state changes remain to be implemented.
+Other terminal or recovery states include `failed`, `cancelled`, and `needs_investigation`. Every implemented transition records an event. The local worker implements `queued → planning → executing`; planning failures or unmatched capabilities move the run to `needs_investigation`. Later execution, verification, review, cancellation, and recovery transitions remain planned.
 
 ## SSE event envelope
 
@@ -83,4 +83,4 @@ Each event includes an event ID/sequence, run ID, UTC timestamp, event type, and
 
 ## API verification plan
 
-Agent discovery, repository catalog, and run endpoint behavior—including owner scoping, pagination, missing records, bounded limits, and ordered events—is covered by PostgreSQL-backed integration tests. The demo repository response intentionally omits the provider ID. Verify authentication boundaries, SSE reconnection behavior, state transitions, and run cancellation as those features are implemented.
+Agent discovery, repository catalog, run endpoints, and the API-submit-to-worker planning flow—including owner scoping, bounded limits, task dependencies, capability matching, and ordered events—are covered by PostgreSQL-backed integration tests. The demo repository response intentionally omits the provider ID. Verify authentication boundaries, SSE reconnection behavior, state transitions, and run cancellation as those features are implemented.

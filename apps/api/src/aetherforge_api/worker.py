@@ -1,0 +1,104 @@
+"""Polling worker for the deterministic local planning workflow."""
+
+import argparse
+import logging
+import time
+from uuid import UUID
+
+from aetherforge_core.domain.fake_planner_model import DeterministicFakePlannerModel
+from aetherforge_core.domain.planner_model import PlannerModel
+from sqlalchemy.orm import Session, sessionmaker
+
+from aetherforge_api.database import SessionLocal
+from aetherforge_api.planning import fail_planning_run, persist_run_plan
+from aetherforge_api.run_store import claim_next_queued_run
+
+logger = logging.getLogger(__name__)
+
+
+class RunWorker:
+    """Claim queued runs and pass them through the configured planner model."""
+
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        planner_model: PlannerModel,
+        *,
+        owner_id: UUID | None = None,
+    ) -> None:
+        self._session_factory = session_factory
+        self._planner_model = planner_model
+        self._owner_id = owner_id
+
+    def run_once(self) -> bool:
+        """Process one queued run; return false when the queue is empty."""
+        with self._session_factory.begin() as session:
+            run = claim_next_queued_run(session, owner_id=self._owner_id)
+            if run is None:
+                return False
+            run_id = run.id
+            owner_id = run.owner_id
+            objective_id = run.objective_id
+            objective = run.objective
+
+        try:
+            plan = self._planner_model.create_plan(
+                objective_id=objective_id,
+                objective=objective,
+            )
+            with self._session_factory.begin() as session:
+                result = persist_run_plan(
+                    session,
+                    owner_id=owner_id,
+                    run_id=run_id,
+                    plan=plan,
+                )
+                needs_investigation = result.status == "needs_investigation"
+        except Exception as error:
+            logger.error("Planning failed for run %s (%s)", run_id, type(error).__name__)
+            with self._session_factory.begin() as session:
+                fail_planning_run(session, owner_id=owner_id, run_id=run_id)
+            return True
+
+        if needs_investigation:
+            logger.warning("No eligible agent matched the plan for run %s", run_id)
+        else:
+            logger.info("Planned and dispatched run %s", run_id)
+        return True
+
+
+def main() -> int:
+    """Run the worker continuously, or claim at most one run with ``--once``."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="process at most one queued run and exit",
+    )
+    parser.add_argument(
+        "--poll-seconds",
+        type=float,
+        default=2.0,
+        help="seconds to wait between empty-queue polls",
+    )
+    args = parser.parse_args()
+    if args.poll_seconds <= 0:
+        parser.error("--poll-seconds must be greater than zero")
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    worker = RunWorker(SessionLocal, DeterministicFakePlannerModel())
+    if args.once:
+        worker.run_once()
+        return 0
+
+    try:
+        while True:
+            if not worker.run_once():
+                time.sleep(args.poll_seconds)
+    except KeyboardInterrupt:
+        logger.info("Worker stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -8,7 +8,18 @@ Deploy a demonstrable MVP within the one-month target while keeping the API, wor
 
 ## Local development
 
-The planned local environment uses Docker Compose for PostgreSQL and application services. The web application, API, worker, and test runner have separate responsibilities. `.env` files remain local and untracked; `.env.example` contains only placeholder names and safe defaults.
+The local environment uses Docker Compose for PostgreSQL. The API and polling worker run as separate Python processes, and the test runner remains a future isolated service. `.env` files remain local and untracked; `.env.example` contains only placeholder names and safe defaults. The current worker uses a deterministic fake planner and does not inspect or execute repository code.
+
+Start the local planning workflow from the project root after configuring `.env` and the trusted repository allowlist:
+
+```powershell
+$env:PYTHONPATH = "apps/api/src;packages/aetherforge_core/src"
+uv run python -m aetherforge_api.seed_repositories
+uv run python -m aetherforge_api.seed_agents
+uv run uvicorn aetherforge_api.main:app --reload
+```
+
+In another PowerShell window, start the worker with `uv run python -m aetherforge_api.worker`. Add `--once` to process at most one queued run and exit. Submit a run through the API docs at `/docs`; the worker records its deterministic plan, tasks, dependencies, and agent assignments.
 
 ## Hosted service shape
 
@@ -24,7 +35,7 @@ flowchart LR
     Worker --> DB
 ```
 
-The worker handoff technology is deliberately undecided until the first run workflow needs durable execution and retry behavior. Do not run long agent workflows inside a request handler or rely on an in-memory queue for durable hosted runs.
+The local handoff uses PostgreSQL polling and row-level `SKIP LOCKED`, so API requests do not run the workflow. The local worker currently has no retry lease or stale-claim recovery; choose and validate hosted queue/recovery behavior before deployment.
 
 ## MVP deployment boundary
 

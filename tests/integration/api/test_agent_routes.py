@@ -3,8 +3,10 @@
 from typing import Any, Protocol
 from uuid import uuid4
 
+from aetherforge_api.models import AgentCardRecord
 from aetherforge_api.registry import deactivate_agent, register_agent
 from aetherforge_core.domain.agent_card import AgentCard
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 
@@ -28,13 +30,13 @@ class AgentTestClient(Protocol):
 
 
 def make_agent_card(
-    name: str = "Python Repair Agent",
+    name: str | None = None,
     capabilities: tuple[str, ...] = ("python.repair",),
 ) -> AgentCard:
     """Build an agent card for a route test."""
     return AgentCard(
         id=uuid4(),
-        name=name,
+        name=name or f"Route Test Agent {uuid4().hex}",
         version="1.0.0",
         capabilities=capabilities,
         allowed_tools=("pytest",),
@@ -45,6 +47,7 @@ def test_list_agents_returns_active_cards(
     api_client: AgentTestClient,
     db_session: Session,
 ) -> None:
+    db_session.execute(update(AgentCardRecord).values(active=False))
     active_card = make_agent_card(name="Active Agent")
     inactive_card = make_agent_card(name="Inactive Agent")
     register_agent(db_session, active_card)
@@ -69,6 +72,7 @@ def test_list_agents_filters_by_capability(
     api_client: AgentTestClient,
     db_session: Session,
 ) -> None:
+    db_session.execute(update(AgentCardRecord).values(active=False))
     repair_card = make_agent_card(name="Repair Agent")
     review_card = make_agent_card(
         name="Review Agent",

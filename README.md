@@ -6,7 +6,7 @@ The first release is a human-reviewed repair workflow: submit an objective, insp
 
 ## Project status
 
-The repository foundation and initial project documentation are in place. Application code has not started. Current progress is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
+The repository foundation, API, PostgreSQL persistence, agent registry, and deterministic local planning worker are implemented. The worker records a task plan and capability-matched assignments; repository inspection, code changes, sandboxed testing, review UI, and deployment remain future milestones. Current progress is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Documentation
 
@@ -24,7 +24,7 @@ The repository foundation and initial project documentation are in place. Applic
 
 - Python 3.14, `uv`, FastAPI, and Pydantic.
 - PostgreSQL, SQLAlchemy 2.x, Alembic, and Psycopg.
-- LangGraph for bounded workflow orchestration.
+- LangGraph is planned for bounded stateful orchestration; the current local planning flow uses a small Python worker and PostgreSQL row locking.
 - Next.js, TypeScript, Tailwind CSS, and React Flow for the dashboard.
 - Server-Sent Events for initial live progress updates.
 - Docker for local services and isolated test execution.

@@ -5,45 +5,45 @@
 ## Current status
 
 - Current phase: Agent-swarm workflow foundation
-- Current milestone: Durable queued-run claim for worker orchestration
+- Current milestone: Local deterministic planning and worker handoff checkpoint
 - Git branch: `main`
-- Previous milestone commit: `c91512b` (`feat: add run task inspection endpoint`); queued-run claim is implemented and verified in the current working tree
+- Previous implementation commit: `c8ce5bb` (`feat: claim queued runs for planning`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
 - Applied migration: `5ce003801216` (`add task and assignment persistence`)
 
 ## Completed
 
-- Initialized the Git repository, Python project, dependency lockfile, and development tools.
-- Added project architecture, API, data model, security, deployment, evaluation, and development planning documents.
-- Added framework-independent domain contracts for objectives, agents, tasks, assignments, results, evidence, review, run limits, events, tools, and model versions.
-- Added backend dependencies: FastAPI, Pydantic, Pydantic Settings, SQLAlchemy, Alembic, Psycopg, and Uvicorn.
-- Added a local PostgreSQL Compose service and private environment configuration. The host port is `5433` because another local PostgreSQL process uses `5432`.
-- Added API settings, a SQLAlchemy engine, and a session factory.
-- Added SQLAlchemy models and migrations for agent cards, users, repositories, runs, run events, tasks, task assignments, and task dependencies.
-- Added agent registry operations and discovery routes, health endpoints, trusted repository allowlisting and seeding, and owner-scoped repository catalog routes.
-- Added transaction-neutral run persistence operations, initial run API routes, and a worker claim operation that atomically transitions the oldest queued run to planning and records a run event. Worker claims use PostgreSQL row locks with `SKIP LOCKED`; the caller owns commit or rollback.
-- Added transaction-neutral task operations to create and list run tasks, add a dependency, and assign the task to an agent version.
-- Added an owner-scoped `GET /api/v1/runs/{run_id}/tasks` endpoint that returns task details, dependency IDs, and assignment history pinned to agent versions; unknown or other-owner runs return 404.
-- Task creation verifies the task objective matches the owned run. Dependency insertion checks the graph to prevent multi-task cycles and is idempotent for an existing edge.
-- Agent assignment requires a pending task, an active and available agent version, and a match for every required task capability. Successful operations append concise run events.
-- Task mutations lock the run row where needed, reject terminal runs, flush but never commit, and leave transaction completion to the caller.
-- Added PostgreSQL integration tests for run ownership, dependency integrity and cycle detection, agent capability matching, assignment uniqueness, terminal-state checks, and event creation.
+- Initialized the Git repository, Python project, dependency lockfile, and development tools; documented architecture, security, API, evaluation, deployment, and milestone plans.
+- Added framework-independent domain contracts for objectives, agent cards, tasks, dependencies, assignments, tool requests/results, run limits/events/state, and model versions.
+- Added API settings, SQLAlchemy persistence models, Alembic migrations, local PostgreSQL, agent registry, allowlisted repository seeding, and health/repository/run/task endpoints.
+- Added transaction-neutral persistence for runs, ordered run events, tasks, task dependencies, and version-pinned agent assignments.
+- Added owner-scoped task inspection and a PostgreSQL polling worker that claims queued runs with `FOR UPDATE SKIP LOCKED`.
+- Added a provider-independent `PlannerModel` protocol, validated `TaskPlan` contract, deterministic fake planner, idempotent demo-agent seeding, and stable capability matching.
+- The worker persists planned tasks, dependency edges, and agent assignments as one transaction, then moves the run to `executing`. Unsupported capabilities and planner failures move the run to `needs_investigation` with safe event summaries.
+- Added a local CLI worker: `uv run python -m aetherforge_api.worker`; `--once` processes at most one queued run. Seed local agents with `uv run python -m aetherforge_api.seed_agents`.
+- Added PostgreSQL-backed tests covering API submission through worker planning, deterministic output, capability assignment, dependencies, failure handling, and domain plan validation.
 
 ## Current verification
 
-- Alembic reports revision `5ce003801216 (head)` and `alembic check` reports no schema drift.
-- Ruff lint and formatting checks pass; Pyright reports zero errors, warnings, and information messages.
-- Full pytest suite: 140 passed, including the queued-run claim integration test.
-- The local `.env` is ignored and was not included in repository changes.
+- Ruff lint and format checks pass.
+- Pyright reports zero errors, warnings, or information messages.
+- PostgreSQL integration and unit suite: 149 passed.
+- Alembic reports revision `5ce003801216 (head)` with no schema drift.
+- The local `.env` remains ignored and was not included in repository changes.
 
-## Not started
+## Checkpoint boundary
 
-- Planner generation, task dispatch, worker recovery, and queue integration
-- Evidence, test execution, patch, and review persistence
-- SSE streaming, repository tools, and sandbox
-- Fine-tuning, dashboard, deployment, and end-to-end evaluation
+The local Week 2 planning gate is complete: an API-submitted objective can become a recorded plan with capability-matched, version-pinned agent assignments. The planner is a deterministic fake and does not call a real model. Assigned agents do not yet inspect or modify repositories, run tests, produce patches/evidence, or perform independent review. The worker also has no durable retry lease or recovery for a process stopped after claiming a run.
+
+## Remaining milestones
+
+- Repository inspection tools and evidence references.
+- Coding/repair worker, patch proposal, isolated test runner, and test evidence.
+- Independent reviewer, human review decisions, cancellation, and robust recovery/limits.
+- SSE progress, dashboard, deployment, end-to-end evaluation, and security acceptance checks.
+- Model fine-tuning remains a later research phase after collecting a measured baseline.
 
 ## Next
 
-- Add owner-scoped task routes to inspect a run’s tasks, dependencies, and assignments, then begin planning/worker orchestration around queued runs.
-- Keep repository enrollment restricted to the trusted allowlist until authentication and provider authorization are in place.
+- Implement read-only inspection of an authorized repository and record evidence before enabling code changes.
+- Keep repository enrollment allowlisted until authentication, provider authorization, and sandbox controls are verified.

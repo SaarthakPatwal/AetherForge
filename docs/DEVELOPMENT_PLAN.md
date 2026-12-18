@@ -23,7 +23,7 @@ Demonstrate one authorized Python repository repair from objective submission th
 - Implement planner and task/run state transitions.
 - Add worker handoff for runs that outlive an HTTP request.
 
-**Gate:** a submitted objective produces a recorded plan and selects suitable seeded agents; fake-provider workflow is repeatable.
+**Gate: achieved locally.** The API accepts a run, the PostgreSQL polling worker claims it, a deterministic provider-independent fake returns a validated plan, and the registry selects seeded agents by capability. Integration tests verify the persisted tasks, dependencies, assignments, event trail, missing-agent handling, and repeatability. This is planning only; no repository code is read or changed.
 
 ## Week 3 — Repository tools, sandbox, and review
 
