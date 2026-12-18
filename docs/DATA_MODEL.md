@@ -1,6 +1,6 @@
 # Data Model
 
-**Status:** `agent_cards`, `users`, `repositories`, `runs`, and `run_events` have SQLAlchemy models and applied migrations. Task, evidence, test execution, patch, and review persistence remain planned.
+**Status:** `agent_cards`, `users`, `repositories`, `runs`, `run_events`, `tasks`, `task_assignments`, and `task_dependencies` have SQLAlchemy models and applied migrations. Evidence, test execution, patch, and review persistence remain planned.
 
 ## Design principles
 
@@ -21,8 +21,9 @@
 | `repositories` | `id`, `owner_id`, `display_name`, `source_type`, `provider_repo_id`, `default_ref`, `status`, timestamps | Registered authorized repository metadata. Do not expose arbitrary local paths in API responses. |
 | `agent_cards` | `id`, `version`, `name`, `capabilities`, `input_schema`, `output_schema`, `allowed_tools`, `authorization_scopes`, `availability`, `active` | Versioned registry entries used during selection. |
 | `runs` | `id`, `objective_id`, `owner_id`, `repository_id`, `objective`, `status`, `max_duration_seconds`, `max_retries`, `max_tool_calls`, `base_revision`, timestamps | Top-level repair execution with a durable objective ID, database-validated limits and lifecycle status. A composite foreign key ensures the repository belongs to the run owner. Transaction-neutral persistence operations create the initial queued event and leave commit or rollback to the caller. |
-| `tasks` | `id`, `run_id`, `parent_task_id`, `task_type`, `status`, `assigned_agent_id`, `assigned_agent_version`, `input`, `result`, `attempt_count`, timestamps | Delegated work and typed task outcomes. |
-| `task_dependencies` | `task_id`, `depends_on_task_id` | Many-to-many task dependency edges; prevent self-dependencies and cycles in domain validation. |
+| `tasks` | `id`, `run_id`, `objective_id`, `title`, `description`, `required_capabilities`, `status`, `attempt_count`, timestamps | Bounded delegated work. The composite run/objective foreign key prevents associating a task with the wrong objective. |
+| `task_assignments` | `id`, `run_id`, `task_id`, `agent_id`, `agent_version`, `status`, timestamps | Assignment history pinned to a specific registered agent-card version. |
+| `task_dependencies` | `run_id`, `task_id`, `depends_on_task_id` | Same-run dependency edges; composite foreign keys reject cross-run edges and a check rejects self-dependencies. Multi-node cycle detection belongs in the planner. |
 | `run_events` | `id`, `run_id`, `sequence`, `event_type`, `summary`, `occurred_at` | Append-oriented event history; sequence is positive and unique within a run. Event summaries are concise; arbitrary tool output is not stored here. |
 | `evidence` | `id`, `run_id`, `task_id`, `kind`, `source_ref`, `summary`, `artifact_ref`, `content_hash`, `metadata`, `created_at` | File/line citations, tool outputs, test evidence, and reviewer findings. |
 | `test_executions` | `id`, `run_id`, `phase`, `command_profile`, `exit_code`, `duration_ms`, `stdout_ref`, `stderr_ref`, `started_at`, `ended_at` | Baseline and patched test execution metadata. The client does not provide unrestricted commands. |
@@ -37,20 +38,23 @@ erDiagram
     USERS ||--o{ RUNS : submits
     REPOSITORIES ||--o{ RUNS : targets
     RUNS ||--o{ TASKS : contains
+    TASKS ||--o{ TASK_ASSIGNMENTS : assigned
+    AGENT_CARDS ||--o{ TASK_ASSIGNMENTS : selected
     RUNS ||--o{ RUN_EVENTS : records
     RUNS ||--o{ EVIDENCE : collects
     RUNS ||--o{ TEST_EXECUTIONS : verifies
     RUNS ||--o{ PATCH_PROPOSALS : proposes
     RUNS ||--o{ REVIEW_DECISIONS : receives
-    AGENT_CARDS ||--o{ TASKS : assigned_to
     TASKS ||--o{ EVIDENCE : supports
 ```
 
 ## Index and integrity candidates
 
 - Index `runs(owner_id, created_at)` and `runs(status, updated_at)` for history and worker selection.
-- Unique `agent_cards(name, version)`.
+- Unique `agent_cards(name, version)` and `(id, version)` (implemented).
 - Unique `run_events(run_id, sequence)` (implemented).
+- Composite assignment foreign keys pin each task to its run and an exact agent-card version (implemented).
+- Composite dependency foreign keys constrain both task endpoints to the same run; self-edges are rejected (implemented).
 - Composite foreign key from each run to `(repository_id, owner_id)` ensures the owner owns the repository (implemented).
 - Run events reference `runs` with deletion restricted to preserve audit history (implemented).
 - Add foreign keys from future run-owned records to `runs`; define retention before enabling account deletion.

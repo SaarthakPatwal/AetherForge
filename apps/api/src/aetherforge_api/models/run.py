@@ -25,6 +25,7 @@ class RunRecord(Base):
 
     __tablename__ = "runs"
     __table_args__ = (
+        UniqueConstraint("id", "objective_id", name="uq_runs_id_objective_id"),
         ForeignKeyConstraint(
             ["repository_id", "owner_id"],
             ["repositories.id", "repositories.owner_id"],

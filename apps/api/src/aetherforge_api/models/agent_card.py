@@ -15,6 +15,7 @@ class AgentCardRecord(Base):
 
     __tablename__ = "agent_cards"
     __table_args__ = (
+        UniqueConstraint("id", "version", name="uq_agent_cards_id_version"),
         UniqueConstraint("name", "version", name="uq_agent_cards_name_version"),
         CheckConstraint("length(trim(name)) > 0", name="ck_agent_cards_name_nonblank"),
         CheckConstraint("length(trim(version)) > 0", name="ck_agent_cards_version_nonblank"),
