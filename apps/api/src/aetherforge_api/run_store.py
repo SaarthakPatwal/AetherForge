@@ -63,6 +63,35 @@ def create_run(
     return run
 
 
+def get_active_owner_id(session: Session, owner_subject: str) -> UUID | None:
+    """Return the configured owner ID only when the user is active."""
+    return session.scalar(
+        select(UserRecord.id).where(
+            UserRecord.provider_subject == owner_subject,
+            UserRecord.status == "active",
+        )
+    )
+
+
+def list_runs(
+    session: Session,
+    *,
+    owner_id: UUID,
+    limit: int,
+    offset: int,
+) -> tuple[RunRecord, ...]:
+    """Return an owner's runs, newest first, using bounded caller pagination."""
+    statement = (
+        select(RunRecord)
+        .join(UserRecord, RunRecord.owner_id == UserRecord.id)
+        .where(RunRecord.owner_id == owner_id, UserRecord.status == "active")
+        .order_by(RunRecord.created_at.desc(), RunRecord.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return tuple(session.scalars(statement).all())
+
+
 def get_run(session: Session, *, owner_id: UUID, run_id: UUID) -> RunRecord | None:
     """Return a run only when it belongs to the requested active owner."""
     statement = (

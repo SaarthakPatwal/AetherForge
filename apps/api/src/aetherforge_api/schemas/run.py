@@ -1,0 +1,67 @@
+"""Pydantic request and response schemas for persisted repair runs."""
+
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class RunLimitsRequest(BaseModel):
+    """Public limits accepted for one bounded run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_duration_seconds: int = Field(gt=0, le=3600)
+    max_retries: int = Field(ge=0, le=5)
+    max_tool_calls: int = Field(gt=0, le=100)
+
+
+class RunCreateRequest(BaseModel):
+    """Client-supplied data for starting a repair run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repository_id: UUID
+    objective: str = Field(min_length=1, max_length=10_000)
+    limits: RunLimitsRequest
+
+    @field_validator("objective")
+    @classmethod
+    def normalize_objective(cls, value: str) -> str:
+        """Reject blank objectives and normalize surrounding whitespace."""
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Objective must not be blank.")
+        return normalized
+
+
+class RunResponse(BaseModel):
+    """Safe run state returned by the API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    objective_id: UUID
+    repository_id: UUID
+    objective: str
+    status: str
+    max_duration_seconds: int
+    max_retries: int
+    max_tool_calls: int
+    base_revision: str | None
+    created_at: datetime
+    updated_at: datetime
+    ended_at: datetime | None
+
+
+class RunEventResponse(BaseModel):
+    """Concise event details returned for an owned run."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    run_id: UUID
+    sequence: int
+    event_type: str
+    summary: str
+    occurred_at: datetime

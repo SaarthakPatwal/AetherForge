@@ -1,6 +1,6 @@
 # API Design
 
-**Status:** Agent discovery, operational health, and read-only local repository catalog endpoints are implemented; run resources remain planned.
+**Status:** Agent discovery, operational health, repository catalog, and initial run endpoints are implemented. SSE streaming and the remaining run resources are planned.
 
 ## Conventions
 
@@ -38,10 +38,10 @@ To seed local demo metadata, configure `AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES`
 
 ### Runs
 
-- `POST /api/v1/runs` — submit a repository repair objective and run limits; returns the run ID and initial state.
-- `GET /api/v1/runs` — list the current user's recent runs with pagination.
+- `POST /api/v1/runs` — submit an objective and bounded limits; returns `201` with the queued run and initial event.
+- `GET /api/v1/runs` — list the controlled demo owner's recent runs with `limit` and `offset` pagination (maximum page size 100).
 - `GET /api/v1/runs/{run_id}` — retrieve run status and summary.
-- `GET /api/v1/runs/{run_id}/events` — stream progress as Server-Sent Events.
+- `GET /api/v1/runs/{run_id}/events` — return ordered persisted event summaries as JSON. A separate SSE streaming route remains planned.
 - `GET /api/v1/runs/{run_id}/tasks` — list planned/delegated tasks and status.
 - `GET /api/v1/runs/{run_id}/evidence` — list evidence references and findings.
 - `GET /api/v1/runs/{run_id}/diff` — retrieve the proposed patch diff.
@@ -51,15 +51,15 @@ To seed local demo metadata, configure `AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES`
 
 There is intentionally no endpoint to merge, deploy, or push changes.
 
-## Run submission contract (conceptual)
+## Run submission contract
 
-The request contains:
+The implemented request contains:
 
-- `repository_id`: previously registered repository identifier.
-- `objective`: user task, subject to length limits.
-- `limits`: maximum duration, retry count, and tool/test execution budget.
+- `repository_id`: previously allowlisted repository UUID.
+- `objective`: nonblank task text, up to 10,000 characters.
+- `limits`: positive runtime (at most 3,600 seconds), retries (0–5), and tool calls (1–100).
 
-The server chooses the run ID, lifecycle state, workspace path, and agent assignments. Clients cannot choose internal filesystem paths, arbitrary shell commands, or tool authorization scopes.
+The server chooses the owner, run ID, objective ID, initial lifecycle state, workspace path, and agent assignments. Clients cannot choose owner IDs, internal filesystem paths, arbitrary shell commands, or tool authorization scopes.
 
 ## Run states
 
@@ -67,7 +67,7 @@ Proposed lifecycle states:
 
 `queued → planning → executing → verifying → awaiting_review → completed`
 
-Other terminal or recovery states include `failed`, `cancelled`, and `needs_investigation`. Every state transition records an event. The exact state machine will be represented as typed domain contracts before implementation.
+Other terminal or recovery states include `failed`, `cancelled`, and `needs_investigation`. Every state transition records an event. A typed domain contract defines the lifecycle states; transition enforcement and worker-driven state changes remain to be implemented.
 
 ## SSE event envelope
 
@@ -83,4 +83,4 @@ Each event includes an event ID/sequence, run ID, UTC timestamp, event type, and
 
 ## API verification plan
 
-Agent discovery and repository catalog success responses, filters, owner scoping, missing/inactive records, and invalid IDs are covered by integration tests. The demo repository response intentionally omits the provider ID. Verify authentication boundaries, state conflicts, SSE reconnection behavior, and run cancellation as those endpoints are implemented.
+Agent discovery, repository catalog, and run endpoint behavior—including owner scoping, pagination, missing records, bounded limits, and ordered events—is covered by PostgreSQL-backed integration tests. The demo repository response intentionally omits the provider ID. Verify authentication boundaries, SSE reconnection behavior, state transitions, and run cancellation as those features are implemented.

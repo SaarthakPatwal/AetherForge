@@ -4,12 +4,12 @@
 
 ## Current status
 
-- Current phase: Backend persistence and repository onboarding
-- Current milestone: Transaction-neutral run persistence operations
+- Current phase: Backend persistence and API foundation
+- Current milestone: Initial run API
 - Git branch: `main`
-- Latest completed implementation commit: `799f03d` (`feat: add run persistence models`); run-store changes are prepared for commit
+- Latest completed implementation commit: `36d3e43` (`feat: add transaction-safe run persistence`); run API changes are prepared for commit
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
-- Applied migration: `1df4fede3a87` (`add objective identifier to runs`), following the run and event schema migration
+- Applied migration: `1df4fede3a87` (`add objective identifier to runs`)
 
 ## Completed
 
@@ -22,27 +22,27 @@
 - Added SQLAlchemy models and migrations for agent cards, users, repositories, runs, and run events.
 - Added agent registry operations and read-only discovery routes, plus liveness and database-readiness endpoints.
 - Added trusted allowlist seeding and read-only repository catalog routes. These use opaque AetherForge UUIDs and do not accept arbitrary paths or clone repository content.
-- Added transaction-neutral `create_run`, `get_run`, `append_run_event`, and `list_run_events` operations.
-- Run creation verifies the owner and repository are active and related, persists the Objective UUID and bounded RunLimits, and records the initial `run.queued` event.
-- Event appends lock the parent run row while assigning the next sequence, preserving per-run ordering under concurrent writers. A unique database constraint remains the final guard.
-- The persistence operations flush but never commit; the API or worker transaction boundary owns commit and rollback.
-- Added PostgreSQL integration tests for run state, objective IDs, owner/repository matching, active repository checks, owner-scoped reads, event ordering, and transaction behavior.
+- Added transaction-neutral run persistence operations for creating and retrieving runs and appending ordered events.
+- Added `POST /api/v1/runs`, paginated `GET /api/v1/runs`, `GET /api/v1/runs/{run_id}`, and JSON `GET /api/v1/runs/{run_id}/events` routes for the controlled local demo identity.
+- Run submissions validate bounded limits and objective text, resolve the owner from server configuration, require an active owned repository, and return a safe 404 for unavailable repositories.
+- The API commits successful run submissions at its transaction boundary. The run-store operations remain transaction-neutral for worker reuse.
+- Added PostgreSQL-backed API tests for submission, initial events, pagination, owner scoping, invalid requests, and ordered event retrieval.
 
 ## Current verification
 
 - Alembic reports revision `1df4fede3a87 (head)` and `alembic check` reports no schema drift.
 - Ruff lint and formatting checks pass; Pyright reports zero errors, warnings, and information messages.
-- Full pytest suite: 111 passed.
+- Full pytest suite: 120 passed.
 - The local `.env` is ignored and was not included in repository changes.
 
 ## Not started
 
-- Run API request/response schemas and routes
-- Task, evidence, test execution, patch, and review persistence
+- SSE streaming, lifecycle transition enforcement, and worker processing
+- Task, assignment, evidence, test execution, patch, and review persistence
 - Agent implementations, model gateway, orchestration, repository tools, and sandbox
 - Fine-tuning, dashboard, deployment, and end-to-end evaluation
 
 ## Next
 
-- Add run API schemas and routes using the persistence operations, with the controlled demo identity, repository ownership checks, and clear error responses.
+- Add task and assignment persistence around the existing domain contracts so a queued run can be planned as bounded agent work.
 - Keep repository enrollment restricted to the trusted allowlist until authentication and provider authorization are in place.
