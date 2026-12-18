@@ -7,6 +7,7 @@ from aetherforge_api.models import RepositoryRecord, UserRecord
 from aetherforge_api.repository_seeding import seed_demo_repositories
 from aetherforge_api.run_store import (
     append_run_event,
+    claim_next_queued_run,
     create_run,
     get_run,
     list_run_events,
@@ -233,3 +234,37 @@ def test_run_event_operations_return_missing_for_unknown_run(db_session: Session
         is None
     )
     assert list_run_events(db_session, owner_id=owner_id, run_id=uuid4()) is None
+
+
+def test_worker_claims_queued_run_for_planning_and_records_event(
+    db_session: Session,
+) -> None:
+    owner_id, repository_id = owned_repository(
+        db_session,
+        owner_subject="worker-claim-owner",
+        provider_repo_id="910112345",
+    )
+    run = create_run(
+        db_session,
+        owner_id=owner_id,
+        objective=Objective(
+            id=uuid4(),
+            repository_id=repository_id,
+            description="Plan a bounded repair workflow.",
+        ),
+        limits=RunLimits(max_duration_seconds=300, max_retries=1, max_tool_calls=10),
+    )
+
+    claimed = claim_next_queued_run(db_session, owner_id=owner_id)
+
+    assert claimed is not None
+    assert claimed is run
+    assert claimed.status == "planning"
+    events = list_run_events(db_session, owner_id=owner_id, run_id=run.id)
+    assert events is not None
+    assert [event.event_type for event in events] == [
+        "run.queued",
+        "run.planning_started",
+    ]
+    assert claim_next_queued_run(db_session, owner_id=owner_id) is None
+    assert db_session.in_transaction()

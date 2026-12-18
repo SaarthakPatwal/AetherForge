@@ -63,6 +63,46 @@ def create_run(
     return run
 
 
+def claim_next_queued_run(
+    session: Session,
+    *,
+    owner_id: UUID | None = None,
+) -> RunRecord | None:
+    """Claim the oldest queued run for planning without committing the transaction.
+
+    Row-level ``SKIP LOCKED`` lets concurrent workers claim different runs. The
+    caller owns the transaction and must commit the state change and event.
+    ``owner_id`` is an optional scope useful for controlled workers and tests.
+    """
+    statement = (
+        select(RunRecord)
+        .join(UserRecord, RunRecord.owner_id == UserRecord.id)
+        .where(RunRecord.status == "queued", UserRecord.status == "active")
+        .order_by(RunRecord.created_at, RunRecord.id)
+        .limit(1)
+        .with_for_update(skip_locked=True, of=RunRecord)
+    )
+    if owner_id is not None:
+        statement = statement.where(RunRecord.owner_id == owner_id)
+
+    run = session.scalar(statement)
+    if run is None:
+        return None
+
+    run.status = "planning"
+    session.flush()
+    event = append_run_event(
+        session,
+        run_id=run.id,
+        owner_id=run.owner_id,
+        event_type="run.planning_started",
+        summary="A worker claimed the queued run for planning.",
+    )
+    if event is None:
+        raise RuntimeError("Claimed run disappeared before its event could be recorded.")
+    return run
+
+
 def get_active_owner_id(session: Session, owner_subject: str) -> UUID | None:
     """Return the configured owner ID only when the user is active."""
     return session.scalar(

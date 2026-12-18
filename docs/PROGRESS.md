@@ -5,9 +5,9 @@
 ## Current status
 
 - Current phase: Agent-swarm workflow foundation
-- Current milestone: Owner-scoped run task inspection endpoint
+- Current milestone: Durable queued-run claim for worker orchestration
 - Git branch: `main`
-- Task inspection milestone commit: `c91512b` (`feat: add run task inspection endpoint`)
+- Previous milestone commit: `c91512b` (`feat: add run task inspection endpoint`); queued-run claim is implemented and verified in the current working tree
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
 - Applied migration: `5ce003801216` (`add task and assignment persistence`)
 
@@ -21,7 +21,7 @@
 - Added API settings, a SQLAlchemy engine, and a session factory.
 - Added SQLAlchemy models and migrations for agent cards, users, repositories, runs, run events, tasks, task assignments, and task dependencies.
 - Added agent registry operations and discovery routes, health endpoints, trusted repository allowlisting and seeding, and owner-scoped repository catalog routes.
-- Added transaction-neutral run persistence operations and initial run API routes for create/list/detail/event history under the controlled local demo identity.
+- Added transaction-neutral run persistence operations, initial run API routes, and a worker claim operation that atomically transitions the oldest queued run to planning and records a run event. Worker claims use PostgreSQL row locks with `SKIP LOCKED`; the caller owns commit or rollback.
 - Added transaction-neutral task operations to create and list run tasks, add a dependency, and assign the task to an agent version.
 - Added an owner-scoped `GET /api/v1/runs/{run_id}/tasks` endpoint that returns task details, dependency IDs, and assignment history pinned to agent versions; unknown or other-owner runs return 404.
 - Task creation verifies the task objective matches the owned run. Dependency insertion checks the graph to prevent multi-task cycles and is idempotent for an existing edge.
@@ -33,12 +33,12 @@
 
 - Alembic reports revision `5ce003801216 (head)` and `alembic check` reports no schema drift.
 - Ruff lint and formatting checks pass; Pyright reports zero errors, warnings, and information messages.
-- Full pytest suite: 139 passed, including task inspection route tests.
+- Full pytest suite: 140 passed, including the queued-run claim integration test.
 - The local `.env` is ignored and was not included in repository changes.
 
 ## Not started
 
-- Planner/worker orchestration
+- Planner generation, task dispatch, worker recovery, and queue integration
 - Evidence, test execution, patch, and review persistence
 - SSE streaming, repository tools, and sandbox
 - Fine-tuning, dashboard, deployment, and end-to-end evaluation
