@@ -10,7 +10,17 @@ from aetherforge_core.domain.planner_model import PlannerModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from aetherforge_api.database import SessionLocal
+from aetherforge_api.inspection_store import (
+    complete_repository_inspection,
+    fail_repository_inspection,
+    start_repository_inspection,
+)
 from aetherforge_api.planning import fail_planning_run, persist_run_plan
+from aetherforge_api.repository_inspection import (
+    GitHubRepositoryReader,
+    RepositoryReader,
+    build_evidence_drafts,
+)
 from aetherforge_api.run_store import claim_next_queued_run
 
 logger = logging.getLogger(__name__)
@@ -25,10 +35,12 @@ class RunWorker:
         planner_model: PlannerModel,
         *,
         owner_id: UUID | None = None,
+        repository_reader: RepositoryReader | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._planner_model = planner_model
         self._owner_id = owner_id
+        self._repository_reader = repository_reader or GitHubRepositoryReader()
 
     def run_once(self) -> bool:
         """Process one queued run; return false when the queue is empty."""
@@ -62,8 +74,53 @@ class RunWorker:
 
         if needs_investigation:
             logger.warning("No eligible agent matched the plan for run %s", run_id)
-        else:
-            logger.info("Planned and dispatched run %s", run_id)
+            return True
+
+        context = None
+        try:
+            with self._session_factory.begin() as session:
+                context = start_repository_inspection(
+                    session,
+                    owner_id=owner_id,
+                    run_id=run_id,
+                )
+            if context is None:
+                raise RuntimeError("Inspection task was unavailable.")
+
+            snapshot = self._repository_reader.inspect(
+                provider_repo_id=context.provider_repo_id,
+                ref=context.ref,
+                objective=context.objective,
+            )
+            evidence_drafts = build_evidence_drafts(
+                task_id=context.task_id,
+                snapshot=snapshot,
+                objective=context.objective,
+            )
+            with self._session_factory.begin() as session:
+                complete_repository_inspection(
+                    session,
+                    context=context,
+                    snapshot=snapshot,
+                    evidence_drafts=evidence_drafts,
+                )
+        except Exception as error:
+            logger.error(
+                "Repository inspection failed for run %s (%s)",
+                run_id,
+                type(error).__name__,
+            )
+            with self._session_factory.begin() as session:
+                fail_repository_inspection(
+                    session,
+                    owner_id=owner_id,
+                    run_id=run_id,
+                    task_id=context.task_id if context is not None else None,
+                    assignment_id=context.assignment_id if context is not None else None,
+                )
+            return True
+
+        logger.info("Planned and inspected run %s", run_id)
         return True
 
 

@@ -8,7 +8,7 @@ Deploy a demonstrable MVP within the one-month target while keeping the API, wor
 
 ## Local development
 
-The local environment uses Docker Compose for PostgreSQL. The API and polling worker run as separate Python processes, and the test runner remains a future isolated service. `.env` files remain local and untracked; `.env.example` contains only placeholder names and safe defaults. The current worker uses a deterministic fake planner and does not inspect or execute repository code.
+The local environment uses Docker Compose for PostgreSQL. The API and polling worker run as separate Python processes, and the test runner remains a future isolated service. `.env` files remain local and untracked; `.env.example` contains only placeholder names and safe defaults. The current worker uses a deterministic fake planner and can inspect allowlisted public GitHub repositories read-only; it does not execute repository code.
 
 Start the local planning workflow from the project root after configuring `.env` and the trusted repository allowlist:
 
@@ -19,7 +19,7 @@ uv run python -m aetherforge_api.seed_agents
 uv run uvicorn aetherforge_api.main:app --reload
 ```
 
-In another PowerShell window, start the worker with `uv run python -m aetherforge_api.worker`. Add `--once` to process at most one queued run and exit. Submit a run through the API docs at `/docs`; the worker records its deterministic plan, tasks, dependencies, and agent assignments.
+In another PowerShell window, start the worker with `uv run python -m aetherforge_api.worker`. Add `--once` to process at most one queued run and exit. Submit a run through the API docs at `/docs`; the worker records its deterministic plan, tasks, dependencies, agent assignments, and read-only repository evidence references.
 
 ## Hosted service shape
 

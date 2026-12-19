@@ -80,6 +80,13 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Reason:** PostgreSQL already stores canonical run state, so the first worker can run without another queue service.
 - **Consequence:** The local worker has no lease or stale-claim recovery. Select hosted queue, retry, and recovery behavior before deployment.
 
+## ADR-012: Read-only GitHub inspection and evidence retention
+
+- **Status:** Accepted for the local MVP checkpoint
+- **Decision:** Inspect only administrator-allowlisted public repositories by numeric GitHub ID through the HTTPS API. Resolve and record an immutable commit SHA. Persist file/line references, concise summaries, SHA-256 hashes, and bounded metadata; do not persist source text or execute repository code.
+- **Reason:** Evidence should be traceable to the inspected revision while limiting stored repository content and keeping this milestone read-only.
+- **Consequence:** Repository code execution, patching, and private-repository access remain separate milestones requiring sandboxing and provider authorization.
+
 ## Deferred decisions
 
 - Live model provider and model identifier.

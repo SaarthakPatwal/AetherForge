@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from aetherforge_api.models import (
     AgentCardRecord,
+    EvidenceRecord,
     RepositoryRecord,
     RunEventRecord,
     RunRecord,
@@ -13,6 +14,10 @@ from aetherforge_api.models import (
     UserRecord,
 )
 from aetherforge_api.planning import persist_run_plan
+from aetherforge_api.repository_inspection import (
+    RepositoryFile,
+    RepositorySnapshot,
+)
 from aetherforge_api.repository_seeding import seed_demo_repositories
 from aetherforge_api.run_store import claim_next_queued_run, create_run
 from aetherforge_api.seed_agents import seed_demo_agents
@@ -59,11 +64,41 @@ def create_queued_run(session: Session) -> tuple[UUID, RunRecord]:
     return owner.id, run
 
 
+class FakeRepositoryReader:
+    """Return a tiny source snapshot without network access or code execution."""
+
+    def inspect(self, *, provider_repo_id: str, ref: str, objective: str) -> RepositorySnapshot:
+        del objective
+        assert provider_repo_id.isdecimal()
+        return RepositorySnapshot(
+            repository_name="demo/parser",
+            revision="a" * 40,
+            ref=ref,
+            tree_entry_count=1,
+            files=(
+                RepositoryFile(
+                    path="src/parser.py",
+                    blob_sha="b" * 40,
+                    content_hash="c" * 64,
+                    content="def parser_value(raw: str) -> str:\n    return raw.strip()\n",
+                ),
+            ),
+        )
+
+
+class FailingRepositoryReader:
+    """Fail safely to test the inspection recovery state."""
+
+    def inspect(self, *, provider_repo_id: str, ref: str, objective: str) -> RepositorySnapshot:
+        del provider_repo_id, ref, objective
+        raise RuntimeError("Untrusted provider response detail.")
+
+
 def test_planning_persists_tasks_dependencies_and_capability_assignments(
     db_session: Session,
 ) -> None:
     owner_id, run = create_queued_run(db_session)
-    assert 0 <= seed_demo_agents(db_session) <= 3
+    seed_demo_agents(db_session)
     assert seed_demo_agents(db_session) == 0
     worker_sessions = sessionmaker(
         bind=db_session.connection(),
@@ -75,6 +110,7 @@ def test_planning_persists_tasks_dependencies_and_capability_assignments(
         worker_sessions,
         DeterministicFakePlannerModel(),
         owner_id=owner_id,
+        repository_reader=FakeRepositoryReader(),
     )
 
     assert worker.run_once()
@@ -91,7 +127,7 @@ def test_planning_persists_tasks_dependencies_and_capability_assignments(
     assert len(dependencies) == 2
     assert len(assignments) == 3
     assert {assignment.agent_version for assignment in assignments} == {"1.0.0"}
-    assert {task.status for task in tasks} == {"assigned"}
+    assert {task.status for task in tasks} == {"assigned", "completed"}
 
     events = db_session.scalars(
         select(RunEventRecord)
@@ -100,7 +136,9 @@ def test_planning_persists_tasks_dependencies_and_capability_assignments(
     ).all()
     assert events[0].event_type == "run.queued"
     assert events[1].event_type == "run.planning_started"
-    assert events[-1].event_type == "run.execution_started"
+    assert events[-3].event_type == "task.started"
+    assert events[-2].event_type == "repository.inspection_completed"
+    assert events[-1].event_type == "task.completed"
     assert worker.run_once() is False
     assert db_session.in_transaction()
 
@@ -185,6 +223,7 @@ def test_api_submitted_objective_completes_local_planning_checkpoint(
         worker_sessions,
         DeterministicFakePlannerModel(),
         owner_id=owner.id,
+        repository_reader=FakeRepositoryReader(),
     )
     assert worker.run_once()
 
@@ -193,6 +232,20 @@ def test_api_submitted_objective_completes_local_planning_checkpoint(
     db_session.expire(run)
     assert run.status == "executing"
     assert len(db_session.scalars(select(TaskRecord).where(TaskRecord.run_id == run_id)).all()) == 3
+    evidence_records = db_session.scalars(
+        select(EvidenceRecord).where(EvidenceRecord.run_id == run_id)
+    ).all()
+    assert len(evidence_records) == 1
+    assert evidence_records[0].source_ref.startswith("src/parser.py#L")
+    assert "return raw.strip()" not in evidence_records[0].summary
+    evidence_response = api_client.get(f"/api/v1/runs/{run_id}/evidence")
+    assert evidence_response.status_code == 200
+    evidence_payload = evidence_response.json()
+    assert len(evidence_payload) == 1
+    assert evidence_payload[0]["source_ref"].startswith("src/parser.py#L")
+    assert "content" not in evidence_payload[0]
+    missing_evidence_response = api_client.get(f"/api/v1/runs/{uuid4()}/evidence")
+    assert missing_evidence_response.status_code == 404
 
 
 class FailingPlannerModel:
@@ -225,3 +278,41 @@ def test_worker_records_planning_failure_without_exposing_provider_error(
     assert last_event is not None
     assert last_event.event_type == "run.planning_failed"
     assert "Provider detail" not in last_event.summary
+
+
+def test_repository_inspection_failure_marks_run_for_investigation(
+    db_session: Session,
+) -> None:
+    owner_id, run = create_queued_run(db_session)
+    seed_demo_agents(db_session)
+    worker_sessions = sessionmaker(
+        bind=db_session.connection(),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = RunWorker(
+        worker_sessions,
+        DeterministicFakePlannerModel(),
+        owner_id=owner_id,
+        repository_reader=FailingRepositoryReader(),
+    )
+
+    assert worker.run_once()
+    db_session.expire(run)
+    assert run.status == "needs_investigation"
+    inspection_task = db_session.scalar(
+        select(TaskRecord).where(
+            TaskRecord.run_id == run.id,
+            TaskRecord.required_capabilities.contains(["python.inspect"]),
+        )
+    )
+    assert inspection_task is not None
+    assert inspection_task.status == "failed"
+    last_event = db_session.scalar(
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == run.id)
+        .order_by(RunEventRecord.sequence.desc())
+    )
+    assert last_event is not None
+    assert last_event.event_type == "repository.inspection_failed"
+    assert "provider response detail" not in last_event.summary.lower()

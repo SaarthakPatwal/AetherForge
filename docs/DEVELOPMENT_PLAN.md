@@ -23,11 +23,11 @@ Demonstrate one authorized Python repository repair from objective submission th
 - Implement planner and task/run state transitions.
 - Add worker handoff for runs that outlive an HTTP request.
 
-**Gate: achieved locally.** The API accepts a run, the PostgreSQL polling worker claims it, a deterministic provider-independent fake returns a validated plan, and the registry selects seeded agents by capability. Integration tests verify the persisted tasks, dependencies, assignments, event trail, missing-agent handling, and repeatability. This is planning only; no repository code is read or changed.
+**Gate: achieved locally.** The API accepts a run, the PostgreSQL polling worker claims it, a deterministic provider-independent fake returns a validated plan, and the registry selects seeded agents by capability. The worker then performs bounded, read-only inspection of the allowlisted public GitHub repository and stores evidence references at a pinned revision. Integration tests verify planning, evidence persistence and retrieval, limits, and safe failures. No repository code is executed or changed.
 
 ## Week 3 — Repository tools, sandbox, and review
 
-- Implement scoped repository inspection on a temporary working copy.
+- Implement controlled repair and patch proposals on an isolated working copy.
 - Produce a patch proposal and baseline/patched test evidence.
 - Run repository tests in the separately restricted runner.
 - Add independent reviewer findings, cancellation, limits, and human review decisions.

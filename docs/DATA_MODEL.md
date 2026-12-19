@@ -1,6 +1,6 @@
 # Data Model
 
-**Status:** `agent_cards`, `users`, `repositories`, `runs`, `run_events`, `tasks`, `task_assignments`, and `task_dependencies` have SQLAlchemy models and applied migrations. Evidence, test execution, patch, and review persistence remain planned.
+**Status:** `agent_cards`, `users`, `repositories`, `runs`, `run_events`, `tasks`, `task_assignments`, `task_dependencies`, and read-only inspection `evidence` have SQLAlchemy models and applied migrations. Test execution, patch, and review persistence remain planned.
 
 ## Design principles
 
@@ -25,7 +25,7 @@
 | `task_assignments` | `id`, `run_id`, `task_id`, `agent_id`, `agent_version`, `status`, timestamps | Assignment history pinned to a specific registered agent-card version. |
 | `task_dependencies` | `run_id`, `task_id`, `depends_on_task_id` | Same-run dependency edges; composite foreign keys reject cross-run edges and a check rejects self-dependencies. Multi-node cycle detection belongs in the planner. |
 | `run_events` | `id`, `run_id`, `sequence`, `event_type`, `summary`, `occurred_at` | Append-oriented event history; sequence is positive and unique within a run. Event summaries are concise; arbitrary tool output is not stored here. |
-| `evidence` | `id`, `run_id`, `task_id`, `kind`, `source_ref`, `summary`, `artifact_ref`, `content_hash`, `metadata`, `created_at` | File/line citations, tool outputs, test evidence, and reviewer findings. |
+| `evidence` | `id`, `run_id`, `task_id`, `kind`, `source_ref`, `summary`, `content_hash`, `details`, `created_at` | Implemented for repository inspection: file/line reference, concise summary, SHA-256 of inspected content, pinned revision and line metadata. Source contents are not persisted. Other evidence types remain planned. |
 | `test_executions` | `id`, `run_id`, `phase`, `command_profile`, `exit_code`, `duration_ms`, `stdout_ref`, `stderr_ref`, `started_at`, `ended_at` | Baseline and patched test execution metadata. The client does not provide unrestricted commands. |
 | `patch_proposals` | `id`, `run_id`, `base_revision`, `diff_ref`, `diff_hash`, `status`, `created_at` | Proposed patch, not an applied external change. |
 | `review_decisions` | `id`, `run_id`, `reviewer_id`, `decision`, `comment`, `created_at` | Human decision history; do not overwrite earlier decisions without retaining history. |
@@ -57,6 +57,7 @@ erDiagram
 - Composite dependency foreign keys constrain both task endpoints to the same run; self-edges are rejected (implemented).
 - Composite foreign key from each run to `(repository_id, owner_id)` ensures the owner owns the repository (implemented).
 - Run events reference `runs` with deletion restricted to preserve audit history (implemented).
+- Evidence references a task and run together, validates its kind and SHA-256 format, and is indexed by run and creation time (implemented).
 - Add foreign keys from future run-owned records to `runs`; define retention before enabling account deletion.
 - Add database constraints for valid enum-like states and review decisions where appropriate.
 - Add indexes for repository ownership and agent capability lookup only after query patterns are known.

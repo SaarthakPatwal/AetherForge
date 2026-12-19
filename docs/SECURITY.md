@@ -20,6 +20,9 @@ Treat user objectives, repository content, test code, model output, tool output,
 - For the local MVP demo, seed only administrator-allowlisted public GitHub repositories identified by provider-assigned numeric IDs; public self-registration and private repositories are out of scope until authentication and provider authorization are implemented.
 - Store allowlist entries as provider IDs, display names, and default refs in the ignored local `.env`; the trusted seed command does not accept client input or clone repository content.
 - Use opaque repository IDs in the API; do not accept arbitrary host filesystem paths in run requests.
+- The local inspector resolves only the stored numeric GitHub repository ID, accepts public repositories only, pins inspection to a commit SHA, follows no redirects away from GitHub's HTTPS API, and bounds tree, response, file, and total source sizes.
+- Skip symlinks, generated/vendor directories, likely secret files, binary files, and unsupported extensions. Keep selected source text in memory for inspection only; persist only references, concise summaries, hashes, and bounded metadata.
+- Repository inspection is read-only and does not execute repository code. The separate restricted test sandbox is still required before running any repository tests.
 - Work in a temporary isolated copy or worktree, pinned to a recorded base revision.
 - Limit accessible files to the registered repository and required metadata.
 - Validate paths and patch targets within the workspace boundary.
