@@ -286,6 +286,8 @@ index 1111111..2222222 100644
     assert other_owner_id != owner.id
     hidden_proposals = api_client.get(f"/api/v1/runs/{other_owner_run.id}/patch-proposals")
     assert hidden_proposals.status_code == 404
+    hidden_review = api_client.get(f"/api/v1/runs/{other_owner_run.id}/review")
+    assert hidden_review.status_code == 404
 
     stale_proposal_response = api_client.post(
         f"/api/v1/runs/{run_id}/patch-proposals",
@@ -302,8 +304,38 @@ index 1111111..2222222 100644
         .where(RunEventRecord.run_id == run_id)
         .order_by(RunEventRecord.sequence)
     ).all()
-    assert events[-2].event_type == "patch.proposed"
-    assert events[-1].event_type == "task.completed"
+    assert events[-3].event_type == "patch.proposed"
+    assert events[-2].event_type == "task.completed"
+    assert events[-1].event_type == "run.awaiting_review"
+    run = db_session.get(RunRecord, run_id)
+    assert run is not None
+    db_session.expire(run)
+    assert run.status == "awaiting_review"
+
+    review_response = api_client.post(
+        f"/api/v1/runs/{run_id}/review",
+        json={"decision": "approve", "comment": "The proposed change is acceptable."},
+    )
+    assert review_response.status_code == 201
+    review_record = review_response.json()
+    assert review_record["decision"] == "approve"
+    assert review_record["reviewer_id"] == str(owner.id)
+    review_read_response = api_client.get(f"/api/v1/runs/{run_id}/review")
+    assert review_read_response.status_code == 200
+    assert review_read_response.json()["id"] == review_record["id"]
+    duplicate_review_response = api_client.post(
+        f"/api/v1/runs/{run_id}/review",
+        json={"decision": "reject", "comment": "A later conflicting decision."},
+    )
+    assert duplicate_review_response.status_code == 409
+    review_events = db_session.scalars(
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == run_id)
+        .order_by(RunEventRecord.sequence)
+    ).all()
+    assert review_events[-1].event_type == "review.approve"
+    db_session.expire(run)
+    assert run.status == "completed"
 
 
 class FailingPlannerModel:

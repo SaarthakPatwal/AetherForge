@@ -19,7 +19,7 @@ uv run python -m aetherforge_api.seed_agents
 uv run uvicorn aetherforge_api.main:app --reload
 ```
 
-In another PowerShell window, start the worker with `uv run python -m aetherforge_api.worker`. Add `--once` to process at most one queued run and exit. Submit a run through the API docs at `/docs`; the worker records its deterministic plan, tasks, dependencies, agent assignments, and read-only repository evidence references. A validated patch proposal may then be recorded through the API for review; it is not applied or executed.
+In another PowerShell window, start the worker with `uv run python -m aetherforge_api.worker`. Add `--once` to process at most one queued run and exit. Submit a run through the API docs at `/docs`; the worker records its deterministic plan, tasks, dependencies, agent assignments, and read-only repository evidence references. A validated patch proposal may then be recorded and a human review decision saved through the API; neither step applies or executes the diff.
 
 ## Hosted service shape
 

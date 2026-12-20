@@ -4,6 +4,7 @@ from aetherforge_api.models.agent_card import AgentCardRecord
 from aetherforge_api.models.evidence import EvidenceRecord
 from aetherforge_api.models.patch_proposal import PatchProposalRecord
 from aetherforge_api.models.repository import RepositoryRecord
+from aetherforge_api.models.review_decision import ReviewDecisionRecord
 from aetherforge_api.models.run import RunRecord
 from aetherforge_api.models.run_event import RunEventRecord
 from aetherforge_api.models.task import TaskRecord
@@ -15,6 +16,7 @@ __all__ = [
     "AgentCardRecord",
     "EvidenceRecord",
     "PatchProposalRecord",
+    "ReviewDecisionRecord",
     "RepositoryRecord",
     "RunEventRecord",
     "RunRecord",

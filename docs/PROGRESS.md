@@ -5,11 +5,11 @@
 ## Current status
 
 - Current phase: Agent-swarm workflow foundation
-- Current milestone: Bounded patch proposal persistence checkpoint
+- Current milestone: Patch proposal and human review checkpoint
 - Git branch: `main`
 - Previous implementation commit: `c8ce5bb` (`feat: claim queued runs for planning`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
-- Applied migration: `91c2d4e8a610` (`add bounded patch proposals`)
+- Applied migration: `b7e3c1d9a542` (`add one-time human review decisions`)
 
 ## Completed
 
@@ -23,6 +23,7 @@
 - The worker now marks the inspection task running, reads a bounded snapshot from the allowlisted public GitHub repository, pins the run to the resolved commit SHA, and stores references, summaries, SHA-256 hashes, and limited metadata. It does not persist file contents or execute repository code.
 - Added an owner-scoped `GET /api/v1/runs/{run_id}/evidence` endpoint and an `evidence` table with task/run integrity, validation checks, and a run/time index.
 - Added owner-scoped patch proposal create/list endpoints. A proposal must match the run's pinned revision and an assigned repair task; API validation limits it to text changes in up to 20 safe existing files and 100,000 characters. PostgreSQL stores the proposal and a SHA-256 diff hash. No patch is applied or executed.
+- Recording a proposal completes the assigned repair task and moves the run to `awaiting_review`. Added one-time approve/reject/investigate review recording and retrieval, with the decision, reviewer, comment, run transition, and ordered audit event stored transactionally.
 - Added a local CLI worker: `uv run python -m aetherforge_api.worker`; `--once` processes at most one queued run. Seed local agents with `uv run python -m aetherforge_api.seed_agents`.
 - Added PostgreSQL-backed tests covering API submission through worker planning, deterministic output, capability assignment, dependencies, failure handling, and domain plan validation.
 
@@ -30,18 +31,18 @@
 
 - Ruff lint and format checks pass.
 - Pyright reports zero errors, warnings, or information messages.
-- PostgreSQL integration and unit suite: 166 passed.
-- Alembic reports revision `91c2d4e8a610 (head)` with no schema drift.
+- PostgreSQL integration and unit suite: 172 passed.
+- Alembic reports revision `b7e3c1d9a542 (head)` with no schema drift.
 - The local `.env` remains ignored and was not included in repository changes.
 
 ## Checkpoint boundary
 
-The local planning, inspection, and proposal-recording gate is complete: an API-submitted objective can become a recorded plan, capability-matched assignments, commit-pinned evidence, and a bounded unapplied diff for human inspection. The planner is a deterministic fake and does not call a real model. The system does not apply patches or execute repository code. Sandboxed tests, independent review, and durable worker lease/recovery remain future work.
+The local planning, inspection, proposal, and human-decision gate is complete after final verification: an API-submitted objective can become a recorded plan, capability-matched assignments, commit-pinned evidence, a bounded unapplied diff, and one owner decision. The planner is a deterministic fake and does not call a real model. The system does not apply patches or execute repository code. Sandboxed tests, independent automated review, and durable worker lease/recovery remain future work.
 
 ## Remaining milestones
 
 - Coding/repair worker, isolated test runner, and test evidence.
-- Independent reviewer, human review decisions, cancellation, and robust recovery/limits.
+- Independent reviewer, cancellation, and robust recovery/limits.
 - SSE progress, dashboard, deployment, end-to-end evaluation, and security acceptance checks.
 - Model fine-tuning remains a later research phase after collecting a measured baseline.
 

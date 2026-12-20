@@ -39,13 +39,14 @@ def create_patch_proposal(
         .where(
             RunRecord.id == run_id,
             RunRecord.owner_id == owner_id,
-            RunRecord.status == "executing",
             UserRecord.status == "active",
         )
         .with_for_update(of=RunRecord)
     )
     if run is None:
         return None
+    if run.status != "executing":
+        raise PatchProposalConflict("This run is not accepting a patch proposal.")
     if run.base_revision is None or run.base_revision != base_revision:
         raise PatchProposalConflict("Patch base revision does not match the inspected run.")
 
@@ -100,6 +101,7 @@ def create_patch_proposal(
     repair_task.status = "completed"
     assignment.status = "completed"
     assignment.ended_at = datetime.now(UTC)
+    run.status = "awaiting_review"
     session.add(proposal)
     session.flush()
     event = append_run_event(
@@ -120,6 +122,15 @@ def create_patch_proposal(
     )
     if task_event is None:
         raise RuntimeError("Run disappeared before its repair task completion was recorded.")
+    review_event = append_run_event(
+        session,
+        run_id=run_id,
+        owner_id=owner_id,
+        event_type="run.awaiting_review",
+        summary="The patch proposal is ready for a human decision.",
+    )
+    if review_event is None:
+        raise RuntimeError("Run disappeared before its review state was recorded.")
     return proposal
 
 

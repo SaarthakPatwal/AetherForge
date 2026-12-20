@@ -24,6 +24,7 @@ Treat user objectives, repository content, test code, model output, tool output,
 - Skip symlinks, generated/vendor directories, likely secret files, binary files, and unsupported extensions. Keep selected source text in memory for inspection only; persist only references, concise summaries, hashes, and bounded metadata.
 - Repository inspection is read-only and does not execute repository code. The separate restricted test sandbox is still required before running any repository tests.
 - Patch proposals are limited to text diffs of at most 100,000 characters and 20 existing, non-secret repository files. They must match the run's inspected commit and an assigned repair task. A proposal is stored for human inspection only; this API does not apply or execute it.
+- Only the controlled run owner can record one review decision after a proposal exists. Approving a proposal changes its recorded workflow state only; it does not merge, push, deploy, or apply the diff.
 - Work in a temporary isolated copy or worktree, pinned to a recorded base revision.
 - Limit accessible files to the registered repository and required metadata.
 - Validate paths and patch targets within the workspace boundary.

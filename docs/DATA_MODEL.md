@@ -1,6 +1,6 @@
 # Data Model
 
-**Status:** `agent_cards`, `users`, `repositories`, `runs`, `run_events`, `tasks`, `task_assignments`, `task_dependencies`, read-only inspection `evidence`, and bounded `patch_proposals` have SQLAlchemy models and applied migrations. Test execution and review persistence remain planned.
+**Status:** `agent_cards`, `users`, `repositories`, `runs`, `run_events`, `tasks`, `task_assignments`, `task_dependencies`, read-only inspection `evidence`, bounded `patch_proposals`, and `review_decisions` have SQLAlchemy models and applied migrations. Test-execution persistence remains planned.
 
 ## Design principles
 
@@ -28,7 +28,7 @@
 | `evidence` | `id`, `run_id`, `task_id`, `kind`, `source_ref`, `summary`, `content_hash`, `details`, `created_at` | Implemented for repository inspection: file/line reference, concise summary, SHA-256 of inspected content, pinned revision and line metadata. Source contents are not persisted. Other evidence types remain planned. |
 | `test_executions` | `id`, `run_id`, `phase`, `command_profile`, `exit_code`, `duration_ms`, `stdout_ref`, `stderr_ref`, `started_at`, `ended_at` | Baseline and patched test execution metadata. The client does not provide unrestricted commands. |
 | `patch_proposals` | `id`, `run_id`, `task_id`, `base_revision`, `summary`, `diff`, `diff_hash`, `status`, `created_at` | Implemented for bounded proposals. Each diff is tied to an assigned repair task and the run's pinned revision; it is stored for human inspection and is never applied or executed. |
-| `review_decisions` | `id`, `run_id`, `reviewer_id`, `decision`, `comment`, `created_at` | Human decision history; do not overwrite earlier decisions without retaining history. |
+| `review_decisions` | `id`, `run_id`, `reviewer_id`, `decision`, `comment`, `created_at` | Implemented as one immutable owner decision per run. It records approve/reject/investigate and the final run state; it does not apply or publish a patch. |
 
 ## Relationship overview
 
@@ -59,6 +59,7 @@ erDiagram
 - Run events reference `runs` with deletion restricted to preserve audit history (implemented).
 - Evidence references a task and run together, validates its kind and SHA-256 format, and is indexed by run and creation time (implemented).
 - Patch proposals reference a task and run together, validate revision length, diff size, status, and SHA-256 format, and are indexed by run and creation time (implemented).
+- A unique run constraint limits human review to one decision; foreign keys link the decision to its run and reviewer (implemented).
 - Add foreign keys from future run-owned records to `runs`; define retention before enabling account deletion.
 - Add database constraints for valid enum-like states and review decisions where appropriate.
 - Add indexes for repository ownership and agent capability lookup only after query patterns are known.

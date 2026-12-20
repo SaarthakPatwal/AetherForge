@@ -38,7 +38,7 @@ flowchart TD
     H --> A
 ```
 
-The local worker polls PostgreSQL for queued runs and claims one with `FOR UPDATE SKIP LOCKED`. The API request does not remain open during planning. After planning, the worker performs bounded read-only inspection through GitHub's API using the allowlisted numeric repository ID, pins the result to a commit SHA, and stores evidence references and hashes. A validated proposal can be recorded against that revision and an assigned repair task for human inspection. Source code is not executed, and proposals are not applied. Hosted queue technology and recovery leases remain deferred until deployment requirements are measured.
+The local worker polls PostgreSQL for queued runs and claims one with `FOR UPDATE SKIP LOCKED`. The API request does not remain open during planning. After planning, the worker performs bounded read-only inspection through GitHub's API using the allowlisted numeric repository ID, pins the result to a commit SHA, and stores evidence references and hashes. A validated proposal can be recorded against that revision and an assigned repair task for human inspection. The owner then records one review decision. Source code is not executed, and proposals are not applied or published. Hosted queue technology and recovery leases remain deferred until deployment requirements are measured.
 
 ## Component responsibilities
 

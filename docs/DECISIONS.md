@@ -94,6 +94,13 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Reason:** The workflow needs an auditable proposal boundary before adding code-writing tools or a test sandbox.
 - **Consequence:** This milestone records proposals; it does not generate diffs, modify a repository, or run tests.
 
+## ADR-014: One human review decision per run
+
+- **Status:** Accepted for the local MVP checkpoint
+- **Decision:** After a patch proposal moves a run to `awaiting_review`, the active run owner can record one `approve`, `reject`, or `investigate` decision with a bounded comment. Keep the decision immutable and update the run to its corresponding final state.
+- **Reason:** The repair workflow must preserve a visible human decision boundary and an audit record.
+- **Consequence:** Approval changes AetherForge's recorded state only; patch application and external repository writes remain separate features.
+
 ## Deferred decisions
 
 - Live model provider and model identifier.
