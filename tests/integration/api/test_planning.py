@@ -247,6 +247,64 @@ def test_api_submitted_objective_completes_local_planning_checkpoint(
     missing_evidence_response = api_client.get(f"/api/v1/runs/{uuid4()}/evidence")
     assert missing_evidence_response.status_code == 404
 
+    repair_task = db_session.scalar(
+        select(TaskRecord).where(
+            TaskRecord.run_id == run_id,
+            TaskRecord.required_capabilities.contains(["python.repair"]),
+        )
+    )
+    assert repair_task is not None
+    patch_diff = """diff --git a/src/parser.py b/src/parser.py
+index 1111111..2222222 100644
+--- a/src/parser.py
++++ b/src/parser.py
+@@ -1 +1 @@
+-def parser_value(raw: str) -> str:
++def parser_value(raw: str) -> str:
+    return raw.strip()
+"""
+    proposal_response = api_client.post(
+        f"/api/v1/runs/{run_id}/patch-proposals",
+        json={
+            "task_id": str(repair_task.id),
+            "base_revision": "a" * 40,
+            "summary": "Make the parser signature explicit.",
+            "diff": patch_diff,
+        },
+    )
+    assert proposal_response.status_code == 201
+    proposal = proposal_response.json()
+    assert proposal["status"] == "proposed"
+    assert proposal["base_revision"] == "a" * 40
+    assert len(proposal["diff_hash"]) == 64
+    listed_proposals = api_client.get(f"/api/v1/runs/{run_id}/patch-proposals")
+    assert listed_proposals.status_code == 200
+    assert [item["id"] for item in listed_proposals.json()] == [proposal["id"]]
+    db_session.expire(repair_task)
+    assert repair_task.status == "completed"
+    other_owner_id, other_owner_run = create_queued_run(db_session)
+    assert other_owner_id != owner.id
+    hidden_proposals = api_client.get(f"/api/v1/runs/{other_owner_run.id}/patch-proposals")
+    assert hidden_proposals.status_code == 404
+
+    stale_proposal_response = api_client.post(
+        f"/api/v1/runs/{run_id}/patch-proposals",
+        json={
+            "task_id": str(repair_task.id),
+            "base_revision": "d" * 40,
+            "summary": "A stale proposal.",
+            "diff": patch_diff,
+        },
+    )
+    assert stale_proposal_response.status_code == 409
+    events = db_session.scalars(
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == run_id)
+        .order_by(RunEventRecord.sequence)
+    ).all()
+    assert events[-2].event_type == "patch.proposed"
+    assert events[-1].event_type == "task.completed"
+
 
 class FailingPlannerModel:
     """A planner fake used to verify safe worker failure handling."""

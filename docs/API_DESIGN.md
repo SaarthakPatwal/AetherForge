@@ -1,6 +1,6 @@
 # API Design
 
-**Status:** Agent discovery, health, repository catalog, run submission/history, task inspection, local planning, bounded read-only repository inspection, and evidence retrieval are implemented. SSE streaming and later run resources are planned.
+**Status:** Agent discovery, health, repository catalog, run submission/history, task inspection, local planning, bounded read-only repository inspection, evidence retrieval, and bounded patch-proposal recording are implemented. SSE streaming, patch application, and later run resources are planned.
 
 ## Conventions
 
@@ -44,6 +44,8 @@ To seed local demo metadata, configure `AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES`
 - `GET /api/v1/runs/{run_id}/events` — return ordered persisted event summaries as JSON. A separate SSE streaming route remains planned.
 - `GET /api/v1/runs/{run_id}/tasks` — list an owned run’s task details, required capabilities, dependency IDs, and assignment history pinned to agent versions.
 - `GET /api/v1/runs/{run_id}/evidence` — list owner-scoped file/line references, summaries, hashes, and bounded metadata; source file contents are never returned.
+- `POST /api/v1/runs/{run_id}/patch-proposals` — record a size- and path-validated unified diff for an assigned repair task at the run's pinned revision. It does not apply or execute the diff.
+- `GET /api/v1/runs/{run_id}/patch-proposals` — list proposals and their full diff for the controlled run owner to inspect.
 - `GET /api/v1/runs/{run_id}/diff` — retrieve the proposed patch diff.
 - `GET /api/v1/runs/{run_id}/tests` — retrieve baseline and patched test results.
 - `POST /api/v1/runs/{run_id}/review` — record `approve`, `reject`, or `investigate` with a comment.
@@ -83,4 +85,4 @@ Each event includes an event ID/sequence, run ID, UTC timestamp, event type, and
 
 ## API verification plan
 
-Agent discovery, repository catalog, run endpoints, planning, bounded repository inspection, evidence persistence/retrieval, owner scoping, task dependencies, capability matching, and ordered events are covered by PostgreSQL-backed integration tests. Provider HTTP behavior is tested with a fake transport. The demo repository response intentionally omits the provider ID. Verify authentication boundaries, SSE reconnection behavior, state transitions, and run cancellation as those features are implemented.
+Agent discovery, repository catalog, run endpoints, planning, bounded repository inspection, evidence persistence/retrieval, patch-proposal validation and persistence, owner scoping, task dependencies, capability matching, and ordered events are covered by PostgreSQL-backed integration tests. Provider HTTP behavior is tested with a fake transport. The demo repository response intentionally omits the provider ID. Verify authentication boundaries, SSE reconnection behavior, state transitions, and run cancellation as those features are implemented.

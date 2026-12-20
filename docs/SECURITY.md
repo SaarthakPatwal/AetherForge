@@ -23,6 +23,7 @@ Treat user objectives, repository content, test code, model output, tool output,
 - The local inspector resolves only the stored numeric GitHub repository ID, accepts public repositories only, pins inspection to a commit SHA, follows no redirects away from GitHub's HTTPS API, and bounds tree, response, file, and total source sizes.
 - Skip symlinks, generated/vendor directories, likely secret files, binary files, and unsupported extensions. Keep selected source text in memory for inspection only; persist only references, concise summaries, hashes, and bounded metadata.
 - Repository inspection is read-only and does not execute repository code. The separate restricted test sandbox is still required before running any repository tests.
+- Patch proposals are limited to text diffs of at most 100,000 characters and 20 existing, non-secret repository files. They must match the run's inspected commit and an assigned repair task. A proposal is stored for human inspection only; this API does not apply or execute it.
 - Work in a temporary isolated copy or worktree, pinned to a recorded base revision.
 - Limit accessible files to the registered repository and required metadata.
 - Validate paths and patch targets within the workspace boundary.

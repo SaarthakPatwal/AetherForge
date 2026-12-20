@@ -87,6 +87,13 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Reason:** Evidence should be traceable to the inspected revision while limiting stored repository content and keeping this milestone read-only.
 - **Consequence:** Repository code execution, patching, and private-repository access remain separate milestones requiring sandboxing and provider authorization.
 
+## ADR-013: Store patch proposals before enabling patch application
+
+- **Status:** Accepted for the local MVP checkpoint
+- **Decision:** Store bounded unified diffs only when their base matches the run's inspected revision and they belong to an assigned repair task. Reject unsafe paths and binary or rename changes. Keep proposals unapplied and expose them for human inspection.
+- **Reason:** The workflow needs an auditable proposal boundary before adding code-writing tools or a test sandbox.
+- **Consequence:** This milestone records proposals; it does not generate diffs, modify a repository, or run tests.
+
 ## Deferred decisions
 
 - Live model provider and model identifier.

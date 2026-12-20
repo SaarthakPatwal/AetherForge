@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from aetherforge_api.api.routes.agents import router as agents_router
 from aetherforge_api.api.routes.evidence import router as evidence_router
 from aetherforge_api.api.routes.health import router as health_router
+from aetherforge_api.api.routes.patch_proposals import router as patch_proposals_router
 from aetherforge_api.api.routes.repositories import router as repositories_router
 from aetherforge_api.api.routes.runs import router as runs_router
 from aetherforge_api.api.routes.tasks import router as tasks_router
@@ -18,6 +19,7 @@ app.include_router(repositories_router, prefix="/api/v1")
 app.include_router(runs_router, prefix="/api/v1")
 app.include_router(tasks_router, prefix="/api/v1")
 app.include_router(health_router)
+app.include_router(patch_proposals_router, prefix="/api/v1")
 
 
 @app.exception_handler(HTTPException)
