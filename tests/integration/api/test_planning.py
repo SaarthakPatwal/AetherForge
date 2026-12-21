@@ -406,3 +406,61 @@ def test_repository_inspection_failure_marks_run_for_investigation(
     assert last_event is not None
     assert last_event.event_type == "repository.inspection_failed"
     assert "provider response detail" not in last_event.summary.lower()
+
+
+def test_cancellation_is_idempotent_and_preserves_events(db_session: Session) -> None:
+    from aetherforge_api.cancellation import cancel_run
+
+    owner_id, run = create_queued_run(db_session)
+    assert cancel_run(db_session, owner_id=owner_id, run_id=run.id) is run
+    assert run.status == "cancelled"
+    assert run.ended_at is not None
+    assert cancel_run(db_session, owner_id=owner_id, run_id=run.id) is run
+    events = db_session.scalars(
+        select(RunEventRecord).where(
+            RunEventRecord.run_id == run.id, RunEventRecord.event_type == "run.cancelled"
+        )
+    ).all()
+    assert len(events) == 1
+    assert claim_next_queued_run(db_session, owner_id=owner_id) is None
+
+
+def test_cancellation_hides_other_owner_and_rejects_terminal_run(db_session: Session) -> None:
+    import pytest
+    from aetherforge_api.cancellation import CancellationConflict, cancel_run
+
+    owner_id, run = create_queued_run(db_session)
+    assert cancel_run(db_session, owner_id=uuid4(), run_id=run.id) is None
+    run.status = "completed"
+    db_session.flush()
+    with pytest.raises(CancellationConflict):
+        cancel_run(db_session, owner_id=owner_id, run_id=run.id)
+    assert run.status == "completed"
+
+
+def test_cancellation_stops_assigned_work_after_inspection(db_session: Session) -> None:
+    from aetherforge_api.cancellation import cancel_run
+
+    owner_id, run = create_queued_run(db_session)
+    seed_demo_agents(db_session)
+    sessions = sessionmaker(
+        bind=db_session.connection(),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = RunWorker(
+        sessions,
+        DeterministicFakePlannerModel(),
+        owner_id=owner_id,
+        repository_reader=FakeRepositoryReader(),
+    )
+    assert worker.run_once()
+    db_session.expire_all()
+    cancel_run(db_session, owner_id=owner_id, run_id=run.id)
+    tasks = db_session.scalars(select(TaskRecord).where(TaskRecord.run_id == run.id)).all()
+    assert {task.status for task in tasks} == {"completed", "cancelled"}
+    assignments = db_session.scalars(
+        select(TaskAssignmentRecord).where(TaskAssignmentRecord.run_id == run.id)
+    ).all()
+    assert {assignment.status for assignment in assignments} == {"completed", "cancelled"}
+    assert all(assignment.ended_at is not None for assignment in assignments)

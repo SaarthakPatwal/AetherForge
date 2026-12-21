@@ -31,7 +31,7 @@
 
 - Ruff lint and format checks pass.
 - Pyright reports zero errors, warnings, or information messages.
-- PostgreSQL integration and unit suite: 172 passed.
+- PostgreSQL integration and unit suite: 175 passed.
 - Alembic reports revision `b7e3c1d9a542 (head)` with no schema drift.
 - The local `.env` remains ignored and was not included in repository changes.
 
@@ -50,3 +50,13 @@ The local planning, inspection, proposal, and human-decision gate is complete af
 
 - Select and verify the isolated sandbox boundary before adding patch application or repository test execution.
 - Keep repository enrollment allowlisted until authentication, provider authorization, and sandbox controls are verified.
+
+
+## Cancellation checkpoint
+
+- Added owner-scoped POST /api/v1/runs/{run_id}/cancel.
+- Cancellation locks the run and atomically cancels unfinished tasks and assignments, records completion timestamps, and appends one audit event.
+- Repeated cancellation is idempotent. Completed, failed, and investigation runs return a conflict; unknown or other-owner runs stay hidden.
+- Completed tasks and evidence remain available. Existing state checks prevent cancelled runs from accepting worker results, proposals, or review decisions.
+- Cancellation does not interrupt an HTTP read already in progress; its result cannot complete a cancelled run. Forced process interruption and worker leases remain future work.
+- Verification: 175 tests passed; Ruff lint/format and Pyright clean.

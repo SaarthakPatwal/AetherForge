@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from aetherforge_api.api.routes.agents import router as agents_router
+from aetherforge_api.api.routes.cancellation import router as cancellation_router
 from aetherforge_api.api.routes.evidence import router as evidence_router
 from aetherforge_api.api.routes.health import router as health_router
 from aetherforge_api.api.routes.patch_proposals import router as patch_proposals_router
@@ -54,3 +55,6 @@ async def handle_validation_exception(
             "message": "Request validation failed.",
         },
     )
+
+
+app.include_router(cancellation_router, prefix="/api/v1")

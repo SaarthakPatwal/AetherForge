@@ -88,3 +88,8 @@ Each event includes an event ID/sequence, run ID, UTC timestamp, event type, and
 ## API verification plan
 
 Agent discovery, repository catalog, run endpoints, planning, bounded repository inspection, evidence persistence/retrieval, patch-proposal validation and persistence, one-time human review, owner scoping, task dependencies, capability matching, and ordered events are covered by PostgreSQL-backed integration tests. Provider HTTP behavior is tested with a fake transport. The demo repository response intentionally omits the provider ID. Verify authentication boundaries, SSE reconnection behavior, and run cancellation as those features are implemented.
+
+
+## Implemented cancellation
+
+POST /api/v1/runs/{run_id}/cancel returns the cancelled RunResponse for the controlled owner. Repeating cancellation returns the same state without another event. Terminal runs return 409; unavailable or other-owner runs return 404. Unfinished tasks and assignments are cancelled in the same transaction. Existing results remain stored. In-flight HTTP reads are not forcibly interrupted.
