@@ -5,7 +5,7 @@
 ## Current status
 
 - Current phase: Agent-swarm workflow foundation
-- Current milestone: Patch proposal and human review checkpoint
+- Current milestone: Cancellation and worker deadline checkpoint
 - Git branch: `main`
 - Previous implementation commit: `c8ce5bb` (`feat: claim queued runs for planning`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
@@ -31,7 +31,7 @@
 
 - Ruff lint and format checks pass.
 - Pyright reports zero errors, warnings, or information messages.
-- PostgreSQL integration and unit suite: 175 passed.
+- PostgreSQL integration and unit suite: 178 passed.
 - Alembic reports revision `b7e3c1d9a542 (head)` with no schema drift.
 - The local `.env` remains ignored and was not included in repository changes.
 
@@ -42,7 +42,7 @@ The local planning, inspection, proposal, and human-decision gate is complete af
 ## Remaining milestones
 
 - Coding/repair worker, isolated test runner, and test evidence.
-- Independent reviewer, cancellation, and robust recovery/limits.
+- Independent reviewer, durable worker recovery, and remaining resource limits.
 - SSE progress, dashboard, deployment, end-to-end evaluation, and security acceptance checks.
 - Model fine-tuning remains a later research phase after collecting a measured baseline.
 
@@ -60,3 +60,12 @@ The local planning, inspection, proposal, and human-decision gate is complete af
 - Completed tasks and evidence remain available. Existing state checks prevent cancelled runs from accepting worker results, proposals, or review decisions.
 - Cancellation does not interrupt an HTTP read already in progress; its result cannot complete a cancelled run. Forced process interruption and worker leases remain future work.
 - Verification: 175 tests passed; Ruff lint/format and Pyright clean.
+
+
+## Worker deadline checkpoint
+
+The worker starts a monotonic duration budget when it claims a run. It checks this budget after planning, before inspection, and after inspection (including provider failure paths). Late results are discarded. Active runs become failed with one run.timed_out event; unfinished tasks and assignments are cancelled atomically. Existing cancellation and final review states are preserved.
+
+This is cooperative enforcement for one worker invocation, excluding queue wait and human review time. It cannot forcibly interrupt a blocked provider call. Durable leases, restart recovery, retry budgets, and tool-call accounting remain future work. No sandbox execution was added.
+
+Verification: 178 tests passed, Ruff and Pyright clean. No new dependency or migration was required.

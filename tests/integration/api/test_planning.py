@@ -464,3 +464,93 @@ def test_cancellation_stops_assigned_work_after_inspection(db_session: Session) 
     ).all()
     assert {assignment.status for assignment in assignments} == {"completed", "cancelled"}
     assert all(assignment.ended_at is not None for assignment in assignments)
+
+
+class ScriptedClock:
+    """Advance the worker's clock without sleeping."""
+
+    def __init__(self, readings: list[float]) -> None:
+        self.readings = iter(readings)
+
+    def __call__(self) -> float:
+        return next(self.readings)
+
+
+def test_worker_discards_plan_after_deadline(db_session: Session) -> None:
+    owner_id, run = create_queued_run(db_session)
+    sessions = sessionmaker(
+        bind=db_session.connection(),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = RunWorker(
+        sessions,
+        DeterministicFakePlannerModel(),
+        owner_id=owner_id,
+        repository_reader=FakeRepositoryReader(),
+        clock=ScriptedClock([0, 300]),
+    )
+    assert worker.run_once()
+    db_session.expire_all()
+    assert run.status == "failed"
+    assert run.ended_at is not None
+    assert db_session.scalars(select(TaskRecord).where(TaskRecord.run_id == run.id)).all() == []
+    events = db_session.scalars(
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == run.id)
+        .order_by(RunEventRecord.sequence)
+    ).all()
+    assert events[-1].event_type == "run.timed_out"
+
+
+def test_worker_discards_inspection_after_deadline(db_session: Session) -> None:
+    owner_id, run = create_queued_run(db_session)
+    seed_demo_agents(db_session)
+    sessions = sessionmaker(
+        bind=db_session.connection(),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = RunWorker(
+        sessions,
+        DeterministicFakePlannerModel(),
+        owner_id=owner_id,
+        repository_reader=FakeRepositoryReader(),
+        clock=ScriptedClock([0, 1, 2, 301]),
+    )
+    assert worker.run_once()
+    db_session.expire_all()
+    assert run.status == "failed"
+    assert (
+        db_session.scalars(select(EvidenceRecord).where(EvidenceRecord.run_id == run.id)).all()
+        == []
+    )
+    tasks = db_session.scalars(select(TaskRecord).where(TaskRecord.run_id == run.id)).all()
+    assert len(tasks) == 3
+    assert all(task.status == "cancelled" for task in tasks)
+    assignments = db_session.scalars(
+        select(TaskAssignmentRecord).where(TaskAssignmentRecord.run_id == run.id)
+    ).all()
+    assert all(item.status == "cancelled" and item.ended_at is not None for item in assignments)
+
+
+def test_timeout_preserves_cancellation_and_is_idempotent(db_session: Session) -> None:
+    from aetherforge_api.cancellation import cancel_run
+    from aetherforge_api.runtime_limits import expire_worker_run
+
+    owner_id, run = create_queued_run(db_session)
+    cancel_run(db_session, owner_id=owner_id, run_id=run.id)
+    assert expire_worker_run(db_session, owner_id=owner_id, run_id=run.id) is False
+    assert run.status == "cancelled"
+    other_owner, active_run = create_queued_run(db_session)
+    active_run.status = "planning"
+    db_session.flush()
+    assert expire_worker_run(db_session, owner_id=uuid4(), run_id=active_run.id) is False
+    assert expire_worker_run(db_session, owner_id=other_owner, run_id=active_run.id)
+    assert expire_worker_run(db_session, owner_id=other_owner, run_id=active_run.id) is False
+    events = db_session.scalars(
+        select(RunEventRecord).where(
+            RunEventRecord.run_id == active_run.id, RunEventRecord.event_type == "run.timed_out"
+        )
+    ).all()
+    assert len(events) == 1

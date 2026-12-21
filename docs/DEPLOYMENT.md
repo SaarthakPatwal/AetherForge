@@ -61,3 +61,8 @@ The local handoff uses PostgreSQL polling and row-level `SKIP LOCKED`, so API re
 - Keep provider keys out of repository files and test containers.
 - Define retention, deletion, resource quotas, and rollback before public use.
 - Choose hosting only after confirming support for long-running workers and the required isolation model; compare cost and limits at selection time.
+
+
+## Local worker duration enforcement
+
+max_duration_seconds applies to the claimed planning/inspection invocation using a monotonic clock. Checks occur between stages and after provider returns or raises. A blocked call is not forcibly interrupted; it may exceed the deadline before returning, but its result is discarded. Restart recovery and durable leases are not yet implemented. Queue wait and human review time are excluded.

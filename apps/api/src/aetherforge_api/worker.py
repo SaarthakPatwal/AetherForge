@@ -3,6 +3,7 @@
 import argparse
 import logging
 import time
+from collections.abc import Callable
 from uuid import UUID
 
 from aetherforge_core.domain.fake_planner_model import DeterministicFakePlannerModel
@@ -22,6 +23,7 @@ from aetherforge_api.repository_inspection import (
     build_evidence_drafts,
 )
 from aetherforge_api.run_store import claim_next_queued_run
+from aetherforge_api.runtime_limits import expire_worker_run
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +38,13 @@ class RunWorker:
         *,
         owner_id: UUID | None = None,
         repository_reader: RepositoryReader | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._session_factory = session_factory
         self._planner_model = planner_model
         self._owner_id = owner_id
         self._repository_reader = repository_reader or GitHubRepositoryReader()
+        self._clock = clock
 
     def run_once(self) -> bool:
         """Process one queued run; return false when the queue is empty."""
@@ -52,12 +56,15 @@ class RunWorker:
             owner_id = run.owner_id
             objective_id = run.objective_id
             objective = run.objective
+            deadline = self._clock() + run.max_duration_seconds
 
         try:
             plan = self._planner_model.create_plan(
                 objective_id=objective_id,
                 objective=objective,
             )
+            if self._expire_if_due(owner_id, run_id, deadline):
+                return True
             with self._session_factory.begin() as session:
                 result = persist_run_plan(
                     session,
@@ -67,6 +74,8 @@ class RunWorker:
                 )
                 needs_investigation = result.status == "needs_investigation"
         except Exception as error:
+            if self._expire_if_due(owner_id, run_id, deadline):
+                return True
             logger.error("Planning failed for run %s (%s)", run_id, type(error).__name__)
             with self._session_factory.begin() as session:
                 fail_planning_run(session, owner_id=owner_id, run_id=run_id)
@@ -76,6 +85,8 @@ class RunWorker:
             logger.warning("No eligible agent matched the plan for run %s", run_id)
             return True
 
+        if self._expire_if_due(owner_id, run_id, deadline):
+            return True
         context = None
         try:
             with self._session_factory.begin() as session:
@@ -92,6 +103,8 @@ class RunWorker:
                 ref=context.ref,
                 objective=context.objective,
             )
+            if self._expire_if_due(owner_id, run_id, deadline):
+                return True
             evidence_drafts = build_evidence_drafts(
                 task_id=context.task_id,
                 snapshot=snapshot,
@@ -105,6 +118,8 @@ class RunWorker:
                     evidence_drafts=evidence_drafts,
                 )
         except Exception as error:
+            if self._expire_if_due(owner_id, run_id, deadline):
+                return True
             logger.error(
                 "Repository inspection failed for run %s (%s)",
                 run_id,
@@ -121,6 +136,14 @@ class RunWorker:
             return True
 
         logger.info("Planned and inspected run %s", run_id)
+        return True
+
+    def _expire_if_due(self, owner_id: UUID, run_id: UUID, deadline: float) -> bool:
+        """Discard late provider results and persist timeout if still active."""
+        if self._clock() < deadline:
+            return False
+        with self._session_factory.begin() as session:
+            expire_worker_run(session, owner_id=owner_id, run_id=run_id)
         return True
 
 
