@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>AetherForge repair evidence</title>
+<style>
+body{margin:3rem auto;padding:0 1rem;max-width:80rem;font:1rem system-ui;color:#183348}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,28rem),1fr));gap:1rem}
+section{border:1px solid #b4c2cc;border-radius:.5rem;padding:1rem;min-width:0}
+pre,code{white-space:pre-wrap;overflow-wrap:anywhere} h2{margin-top:0}
+</style>
+<h1>parser_repair repair evidence</h1><p>Result <strong>Verified</strong></p>
+<p>Diff SHA-256 <code>53551fb926f7af6eac124830e7daf3b808852beeb6a06096ed3067201ca1baf5</code></p>
+<p>Runner image <code>python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76</code></p>
+<main><section><h2>Baseline</h2><p>Exit code 1</p><pre>test_empty_input (check_parser.ParserCases.test_empty_input) ... ok
+test_invalid_input (check_parser.ParserCases.test_invalid_input) ... ok
+test_signed_count (check_parser.ParserCases.test_signed_count) ... ok
+test_whitespace_only_input (check_parser.ParserCases.test_whitespace_only_input) ... ERROR
+
+======================================================================
+ERROR: test_whitespace_only_input (check_parser.ParserCases.test_whitespace_only_input)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File &quot;/case/check_parser.py&quot;, line 11, in test_whitespace_only_input
+    self.assertEqual(parse_count(&quot;   &quot;), 0)
+                     ~~~~~~~~~~~^^^^^^^
+  File &quot;/case/parser.py&quot;, line 2, in parse_count
+    return int(value or &quot;0&quot;)
+ValueError: invalid literal for int() with base 10: &#x27;   &#x27;
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.004s
+
+FAILED (errors=1)
+</pre></section><section><h2>Patched</h2><p>Exit code 0</p><pre>test_empty_input (check_parser.ParserCases.test_empty_input) ... ok
+test_invalid_input (check_parser.ParserCases.test_invalid_input) ... ok
+test_signed_count (check_parser.ParserCases.test_signed_count) ... ok
+test_whitespace_only_input (check_parser.ParserCases.test_whitespace_only_input) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.000s
+
+OK
+</pre></section></main></html>

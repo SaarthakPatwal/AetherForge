@@ -1,0 +1,7 @@
+diff --git a/parser.py b/parser.py
+--- a/parser.py
++++ b/parser.py
+@@ -1,2 +1,2 @@
+ def parse_count(value: str) -> int:
+-    return int(value or "0")
++    return int(value.strip() or "0")
