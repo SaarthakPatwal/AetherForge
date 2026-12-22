@@ -5,7 +5,7 @@
 ## Current status
 
 - Current phase: Agent-swarm workflow foundation
-- Current milestone: Cancellation and worker deadline checkpoint
+- Current milestone: Incremental event-history API checkpoint
 - Git branch: `main`
 - Previous implementation commit: `c8ce5bb` (`feat: claim queued runs for planning`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
@@ -31,7 +31,7 @@
 
 - Ruff lint and format checks pass.
 - Pyright reports zero errors, warnings, or information messages.
-- PostgreSQL integration and unit suite: 178 passed.
+- PostgreSQL integration and unit suite: 181 passed.
 - Alembic reports revision `b7e3c1d9a542 (head)` with no schema drift.
 - The local `.env` remains ignored and was not included in repository changes.
 
@@ -69,3 +69,8 @@ The worker starts a monotonic duration budget when it claims a run. It checks th
 This is cooperative enforcement for one worker invocation, excluding queue wait and human review time. It cannot forcibly interrupt a blocked provider call. Durable leases, restart recovery, retry budgets, and tool-call accounting remain future work. No sandbox execution was added.
 
 Verification: 178 tests passed, Ruff and Pyright clean. No new dependency or migration was required.
+
+
+## Incremental event history checkpoint
+
+Added bounded cursor reads to the event-history API. Clients fetch up to 100 ordered records and resume after the last sequence without retrieving older events again. Ownership is enforced on every page. Tests cover pagination, newly appended events, invalid limits, missing/other-owner runs, and HTTP behavior. Verification: 181 tests passed; Ruff and Pyright clean. Live SSE remains planned.

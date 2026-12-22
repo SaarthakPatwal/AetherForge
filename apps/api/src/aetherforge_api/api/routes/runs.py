@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from aetherforge_api.dependencies import get_db_session
+from aetherforge_api.event_history import read_event_page
 from aetherforge_api.run_store import (
     create_run,
     get_active_owner_id,
     get_run,
-    list_run_events,
     list_runs,
 )
 from aetherforge_api.schemas.errors import ErrorResponse
@@ -106,11 +106,17 @@ def read_run(
 def read_run_events(
     run_id: UUID,
     session: Annotated[Session, Depends(get_db_session)],
+    after_sequence: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ) -> list[RunEventResponse]:
-    """List ordered event summaries for an owned run."""
+    """Read a bounded event page; resume with the last returned sequence."""
     owner_id = get_active_owner_id(session, settings.demo_owner_subject)
     events = (
-        list_run_events(session, owner_id=owner_id, run_id=run_id) if owner_id is not None else None
+        read_event_page(
+            session, owner_id=owner_id, run_id=run_id, after_sequence=after_sequence, limit=limit
+        )
+        if owner_id is not None
+        else None
     )
     if events is None:
         raise HTTPException(status_code=404, detail="Run not found.")

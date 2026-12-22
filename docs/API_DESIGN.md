@@ -93,3 +93,10 @@ Agent discovery, repository catalog, run endpoints, planning, bounded repository
 ## Implemented cancellation
 
 POST /api/v1/runs/{run_id}/cancel returns the cancelled RunResponse for the controlled owner. Repeating cancellation returns the same state without another event. Terminal runs return 409; unavailable or other-owner runs return 404. Unfinished tasks and assignments are cancelled in the same transaction. Existing results remain stored. In-flight HTTP reads are not forcibly interrupted.
+
+
+## Incremental event history
+
+GET /api/v1/runs/{run_id}/events accepts after_sequence (default 0, minimum 0) and limit (default 100, range 1-100). It returns the existing JSON event list in ascending sequence order, strictly after the cursor. Older clients now receive at most 100 records and must paginate to retrieve longer histories.
+
+To poll, retain the last returned sequence and pass it as after_sequence on the next request. An empty list means no newer events are currently available, not that the run is finished. Check run status separately. Missing and other-owner runs return 404; invalid bounds return 422. This is incremental HTTP retrieval, not SSE streaming.

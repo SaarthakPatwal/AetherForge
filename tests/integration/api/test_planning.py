@@ -214,6 +214,12 @@ def test_api_submitted_objective_completes_local_planning_checkpoint(
 
     assert response.status_code == 201
     run_id = UUID(response.json()["id"])
+    first_events = api_client.get(f"/api/v1/runs/{run_id}/events?limit=1")
+    assert first_events.status_code == 200
+    assert [event["sequence"] for event in first_events.json()] == [1]
+    resumed_events = api_client.get(f"/api/v1/runs/{run_id}/events?after_sequence=1")
+    assert resumed_events.status_code == 200
+    assert resumed_events.json() == []
     worker_sessions = sessionmaker(
         bind=db_session.connection(),
         expire_on_commit=False,
@@ -554,3 +560,62 @@ def test_timeout_preserves_cancellation_and_is_idempotent(db_session: Session) -
         )
     ).all()
     assert len(events) == 1
+
+
+def test_event_pages_resume_without_duplicates(db_session: Session) -> None:
+    from aetherforge_api.event_history import read_event_page
+    from aetherforge_api.run_store import append_run_event
+
+    owner_id, run = create_queued_run(db_session)
+    for index in range(4):
+        append_run_event(
+            db_session,
+            owner_id=owner_id,
+            run_id=run.id,
+            event_type="test.progress",
+            summary=f"Step {index}",
+        )
+    first = read_event_page(db_session, owner_id=owner_id, run_id=run.id, limit=2)
+    assert first is not None
+    assert [event.sequence for event in first] == [1, 2]
+    second = read_event_page(
+        db_session, owner_id=owner_id, run_id=run.id, after_sequence=first[-1].sequence, limit=2
+    )
+    assert second is not None
+    assert [event.sequence for event in second] == [3, 4]
+    final = read_event_page(db_session, owner_id=owner_id, run_id=run.id, after_sequence=4)
+    assert final is not None
+    assert [event.sequence for event in final] == [5]
+    assert read_event_page(db_session, owner_id=owner_id, run_id=run.id, after_sequence=5) == ()
+    append_run_event(
+        db_session,
+        owner_id=owner_id,
+        run_id=run.id,
+        event_type="test.progress",
+        summary="New progress",
+    )
+    fresh = read_event_page(db_session, owner_id=owner_id, run_id=run.id, after_sequence=5)
+    assert fresh is not None
+    assert [event.sequence for event in fresh] == [6]
+
+
+def test_event_pages_reject_invalid_bounds_and_hide_other_owners(db_session: Session) -> None:
+    import pytest
+    from aetherforge_api.event_history import read_event_page
+
+    owner_id, run = create_queued_run(db_session)
+    assert read_event_page(db_session, owner_id=uuid4(), run_id=run.id) is None
+    assert read_event_page(db_session, owner_id=owner_id, run_id=uuid4()) is None
+    for cursor, limit in [(-1, 1), (0, 0), (0, 101)]:
+        with pytest.raises(ValueError):
+            read_event_page(
+                db_session, owner_id=owner_id, run_id=run.id, after_sequence=cursor, limit=limit
+            )
+
+
+def test_event_cursor_http_validation(api_client: TestClient) -> None:
+    for query in ["limit=0", "limit=101", "after_sequence=-1", "after_sequence=invalid"]:
+        response = api_client.get(f"/api/v1/runs/{uuid4()}/events?{query}")
+        assert response.status_code == 422
+    response = api_client.get(f"/api/v1/runs/{uuid4()}/events?limit=1")
+    assert response.status_code == 404
