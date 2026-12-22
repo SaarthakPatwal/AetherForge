@@ -24,6 +24,13 @@ CASE = EVALUATION / "parser_repair"
 
 class FixtureReader:
     def inspect(self, *, provider_repo_id: str, ref: str, objective: str) -> RepositorySnapshot:
+        if objective == "Repair pagination for partial pages":
+            path = "evaluation/pagination_repair/pages.py"
+            source = (EVALUATION.parent / path).read_text()
+            digest = hashlib.sha256(source.encode()).hexdigest()
+            return RepositorySnapshot(
+                "demo/pages", digest, ref, 1, (RepositoryFile(path, digest, digest, source),)
+            )
         source = (CASE / "parser.py").read_text()
         digest = hashlib.sha256(source.encode()).hexdigest()
         return RepositorySnapshot(
@@ -32,8 +39,11 @@ class FixtureReader:
 
 
 @pytest.mark.skipif(os.getenv("AETHERFORGE_DOCKER_CASE") != "1", reason="opt-in fixture containers")
+@pytest.mark.parametrize(
+    "objective", ["Repair parser whitespace handling", "Repair pagination for partial pages"]
+)
 def test_stored_proposal_repairs_fixture(
-    api_client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+    objective: str, api_client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     subject = f"fixture-{uuid4()}"
     monkeypatch.setattr(settings, "demo_owner_subject", subject)
@@ -56,7 +66,7 @@ def test_stored_proposal_repairs_fixture(
         "/api/v1/runs",
         json={
             "repository_id": repo["id"],
-            "objective": "Repair parser whitespace handling",
+            "objective": objective,
             "limits": {"max_duration_seconds": 90, "max_retries": 0, "max_tool_calls": 5},
         },
     )
@@ -70,6 +80,14 @@ def test_stored_proposal_repairs_fixture(
     assert RunWorker(
         sessions, DeterministicFakePlannerModel(), owner_id=owner, repository_reader=FixtureReader()
     ).run_once()
+    if objective == "Repair pagination for partial pages":
+        assert api_client.get(url).json()["status"] == "awaiting_review"
+        (proposal,) = api_client.get(url + "/patch-proposals").json()
+        assert "(items + size - 1) // size" in proposal["diff"]
+        events = api_client.get(url + "/events").json()
+        assert events[-1]["event_type"] == "repair.verified"
+        assert proposal["diff_hash"] in events[-1]["summary"]
+        return
     repair = next(
         t
         for t in api_client.get(url + "/tasks").json()

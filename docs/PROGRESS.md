@@ -78,3 +78,7 @@ Added bounded cursor reads to the event-history API. Clients fetch up to 100 ord
 ## Controlled repair verification
 
 The local evaluation now reproduces a parser regression and verifies the stored fixture proposal in disposable Docker containers. See [the daily log](REPAIR_VERIFICATION_LOG.md) for results, scope, and replay instructions. General worker integration and independent model review remain open.
+
+## Generated repair checkpoint
+
+The worker now generates and verifies a second controlled repair before human review. See [the combined daily log](COMBINED_REPAIR_LOG_2026-12-22.md) for both cases, acceptance results, limitations and replay commands. Suite with both Docker cases enabled: 183 passed.

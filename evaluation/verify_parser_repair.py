@@ -12,7 +12,7 @@ FIXTURE = Path(__file__).resolve().parent / "parser_repair"
 IMAGE = "python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76"
 
 
-def run_checks(workspace: Path) -> dict[str, object]:
+def run_checks(workspace: Path, module: str = "check_parser") -> dict[str, object]:
     name = f"aetherforge-check-{uuid4().hex}"
     command = [
         "docker",
@@ -38,7 +38,7 @@ def run_checks(workspace: Path) -> dict[str, object]:
         "-m",
         "unittest",
         "-v",
-        "check_parser",
+        module,
     ]
     try:
         result = subprocess.run(command, capture_output=True, timeout=30, text=True)

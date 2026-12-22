@@ -1,0 +1,83 @@
+"""Worker integration for the bundled pagination repair evaluation."""
+
+import hashlib
+import subprocess
+import sys
+from pathlib import Path
+from uuid import UUID
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from aetherforge_api.models import TaskRecord
+from aetherforge_api.patch_proposal_store import create_patch_proposal
+from aetherforge_api.repository_inspection import RepositorySnapshot
+from aetherforge_api.run_store import append_run_event
+from aetherforge_api.schemas.patch_proposal import validate_unified_diff
+
+OBJECTIVE = "Repair pagination for partial pages"
+TARGET = "evaluation/pagination_repair/pages.py"
+ROOT = Path(__file__).resolve().parents[4]
+
+
+class CheckResult(BaseModel):
+    exit_code: int
+    output: str
+
+
+class VerifiedRepair(BaseModel):
+    diff: str
+    image: str
+    source_hash: str
+    baseline: CheckResult
+    patched: CheckResult
+
+
+def verify_case(snapshot: RepositorySnapshot) -> VerifiedRepair:
+    source = (ROOT / TARGET).read_text()
+    if not any(
+        item.path == TARGET and item.content.replace("\r\n", "\n") == source
+        for item in snapshot.files
+    ):
+        raise ValueError("The inspected source does not match the pagination fixture.")
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "evaluation/verify_pagination_repair.py")],
+        capture_output=True,
+        timeout=100,
+        check=True,
+    )
+    repair = VerifiedRepair.model_validate_json(result.stdout)
+    if repair.source_hash != hashlib.sha256(source.encode()).hexdigest():
+        raise ValueError("Fixture changed during verification.")
+    return repair
+
+
+def save_verified(
+    session: Session, owner_id: UUID, run_id: UUID, revision: str, repair: VerifiedRepair
+) -> None:
+    task = session.scalars(
+        select(TaskRecord).where(
+            TaskRecord.run_id == run_id,
+            TaskRecord.required_capabilities.contains(["python.repair"]),
+        )
+    ).one()
+    record = create_patch_proposal(
+        session,
+        owner_id=owner_id,
+        run_id=run_id,
+        task_id=task.id,
+        base_revision=revision,
+        diff=validate_unified_diff(repair.diff),
+        summary="Count a partial final page using integer ceiling division.",
+    )
+    if record is None:
+        raise ValueError("Run unavailable.")
+    append_run_event(
+        session,
+        owner_id=owner_id,
+        run_id=run_id,
+        event_type="repair.verified",
+        summary=f"Pagination fixture: baseline exit {repair.baseline.exit_code}, patched exit "
+        f"{repair.patched.exit_code}. Diff SHA-256 {record.diff_hash}.",
+    )

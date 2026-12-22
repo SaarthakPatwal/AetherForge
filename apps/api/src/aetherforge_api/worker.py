@@ -10,6 +10,7 @@ from aetherforge_core.domain.fake_planner_model import DeterministicFakePlannerM
 from aetherforge_core.domain.planner_model import PlannerModel
 from sqlalchemy.orm import Session, sessionmaker
 
+from aetherforge_api import pagination_agent
 from aetherforge_api.database import SessionLocal
 from aetherforge_api.inspection_store import (
     complete_repository_inspection,
@@ -134,6 +135,47 @@ class RunWorker:
                     assignment_id=context.assignment_id if context is not None else None,
                 )
             return True
+
+        if objective.strip().casefold() == pagination_agent.OBJECTIVE.casefold():
+            try:
+                repair = pagination_agent.verify_case(snapshot)
+                if self._expire_if_due(owner_id, run_id, deadline):
+                    return True
+                with self._session_factory.begin() as session:
+                    pagination_agent.save_verified(
+                        session, owner_id, run_id, snapshot.revision, repair
+                    )
+            except Exception as error:
+                logger.error(
+                    "Controlled repair failed for run %s (%s)", run_id, type(error).__name__
+                )
+                if self._expire_if_due(owner_id, run_id, deadline):
+                    return True
+                with self._session_factory.begin() as session:
+                    from sqlalchemy import select
+
+                    from aetherforge_api.models import RunRecord
+                    from aetherforge_api.run_store import append_run_event
+
+                    active = session.scalar(
+                        select(RunRecord)
+                        .where(
+                            RunRecord.id == run_id,
+                            RunRecord.owner_id == owner_id,
+                            RunRecord.status == "executing",
+                        )
+                        .with_for_update()
+                    )
+                    if active is not None:
+                        active.status = "needs_investigation"
+                        append_run_event(
+                            session,
+                            owner_id=owner_id,
+                            run_id=run_id,
+                            event_type="repair.verification_failed",
+                            summary="The controlled repair could not be verified.",
+                        )
+                return True
 
         logger.info("Planned and inspected run %s", run_id)
         return True
