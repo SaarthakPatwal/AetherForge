@@ -71,7 +71,7 @@ Proposed lifecycle states:
 
 `queued → planning → executing → verifying → awaiting_review → completed`
 
-Other terminal or recovery states include `failed`, `cancelled`, and `needs_investigation`. Every implemented transition records an event. The local worker implements `queued → planning → executing`; proposal recording moves an eligible run to `awaiting_review`. An owner decision moves it to `completed` (approve), `failed` (reject), or `needs_investigation` (investigate). Planning failures or unmatched capabilities also move the run to `needs_investigation`. Patch application, test execution, cancellation, and recovery remain planned.
+Other terminal or recovery states include `failed`, `cancelled`, and `needs_investigation`. Every implemented transition records an event. The local worker implements `queued → planning → executing`; proposal recording moves an eligible run to `awaiting_review`. An owner decision moves it to `completed` (approve), `failed` (reject), or `needs_investigation` (investigate). Planning failures or unmatched capabilities also move the run to `needs_investigation`. Patch application and general repository test execution remain planned; the bundled pagination case has a controlled worker verifier and stored baseline/patched results.
 
 ## SSE event envelope
 
@@ -100,3 +100,7 @@ POST /api/v1/runs/{run_id}/cancel returns the cancelled RunResponse for the cont
 GET /api/v1/runs/{run_id}/events accepts after_sequence (default 0, minimum 0) and limit (default 100, range 1-100). It returns the existing JSON event list in ascending sequence order, strictly after the cursor. Older clients now receive at most 100 records and must paginate to retrieve longer histories.
 
 To poll, retain the last returned sequence and pass it as after_sequence on the next request. An empty list means no newer events are currently available, not that the run is finished. Check run status separately. Missing and other-owner runs return 404; invalid bounds return 422. This is incremental HTTP retrieval, not SSE streaming.
+
+## Controlled test evidence
+
+`GET /api/v1/runs/{run_id}/tests` returns saved baseline and patched execution records for the verified pagination fixture. Each record includes its phase, server-selected command profile, exit code, duration, bounded combined output, sandbox image digest, and creation time. The run lookup is owner-scoped; unknown and other-owner runs return 404. An empty list means no test evidence has been saved for that run. This endpoint does not accept a command from the client.

@@ -5,11 +5,11 @@
 ## Current status
 
 - Current phase: Agent-swarm workflow foundation
-- Current milestone: Verified repair on a bundled Python fixture
+- Current milestone: Persist and retrieve controlled baseline/patched test evidence
 - Git branch: `main`
-- Previous implementation commit: `c8ce5bb` (`feat: claim queued runs for planning`)
+- Previous implementation commit: `dc3ea0a` (`feat: generate and verify a controlled pagination repair in the worker`)
 - Local PostgreSQL: PostgreSQL 18.7 through Docker Compose, exposed on host port `5433`
-- Applied migration: `b7e3c1d9a542` (`add one-time human review decisions`)
+- Applied migration: `c8e14b9a37fd` (`Add test execution results`)
 
 ## Completed
 
@@ -82,3 +82,14 @@ The local evaluation now reproduces a parser regression and verifies the stored 
 ## Generated repair checkpoint
 
 The worker now generates and verifies a second controlled repair before human review. See [the combined daily log](COMBINED_REPAIR_LOG_2026-12-22.md) for both cases, acceptance results, limitations and replay commands. Suite with both Docker cases enabled: 183 passed.
+
+## Test evidence checkpoint — 22 December 2026
+
+- Added migration `c8e14b9a37fd` and the `test_executions` SQLAlchemy model with database checks for supported phases, nonnegative duration, bounded output, and a nonblank command profile.
+- The verifier reports duration for each sandbox run. After verification, the worker writes both records with the patch proposal and audit event in its database transaction.
+- `GET /api/v1/runs/{run_id}/tests` returns evidence only for the controlled owner. Test commands remain server-selected; API clients cannot submit arbitrary commands.
+- Verification: Ruff passed; Pyright reported 0 errors, warnings, or information messages; 183 tests passed with the opt-in Docker case enabled; `uv run alembic check` reported no new upgrade operations.
+
+## Completion estimate
+
+Planning estimate, not a measured metric: about 60% of the backend repair-workflow MVP is implemented. The broader project vision is less complete because the dashboard, real model integrations, independent review, generalized sandboxed patching, deployment, and fine-tuning/evaluation remain. A single overall percentage would hide those substantial remaining areas.

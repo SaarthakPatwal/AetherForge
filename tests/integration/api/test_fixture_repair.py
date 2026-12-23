@@ -6,11 +6,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 from uuid import uuid4
 
 import pytest
 from aetherforge_api.repository_inspection import RepositoryFile, RepositorySnapshot
 from aetherforge_api.repository_seeding import seed_demo_repositories
+from aetherforge_api.schemas.test_execution import TestExecutionResponse
 from aetherforge_api.seed_agents import seed_demo_agents
 from aetherforge_api.settings import AllowedGitHubRepository, settings
 from aetherforge_api.worker import RunWorker
@@ -86,6 +88,18 @@ def test_stored_proposal_repairs_fixture(
         assert "(items + size - 1) // size" in proposal["diff"]
         events = api_client.get(url + "/events").json()
         assert events[-1]["event_type"] == "repair.verified"
+        test_evidence = api_client.get(url + "/tests")
+        assert test_evidence.status_code == 200
+        evidence = [
+            TestExecutionResponse.model_validate(item)
+            for item in cast(list[dict[str, object]], test_evidence.json())
+        ]
+        assert [item.phase for item in evidence] == ["baseline", "patched"]
+        assert [item.exit_code for item in evidence] == [1, 0]
+        assert all(item.duration_ms >= 0 for item in evidence)
+        assert all(item.image_digest.startswith("python@sha256:") for item in evidence)
+        monkeypatch.setattr(settings, "demo_owner_subject", f"other-{uuid4()}")
+        assert api_client.get(url + "/tests").status_code == 404
         assert proposal["diff_hash"] in events[-1]["summary"]
         return
     repair = next(

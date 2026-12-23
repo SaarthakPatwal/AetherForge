@@ -13,6 +13,7 @@ from aetherforge_api.api.routes.repositories import router as repositories_route
 from aetherforge_api.api.routes.review import router as review_router
 from aetherforge_api.api.routes.runs import router as runs_router
 from aetherforge_api.api.routes.tasks import router as tasks_router
+from aetherforge_api.api.routes.test_executions import router as tests_router
 
 app = FastAPI(title="AetherForge API", version="0.1.0")
 app.include_router(agents_router, prefix="/api/v1")
@@ -20,6 +21,7 @@ app.include_router(evidence_router, prefix="/api/v1")
 app.include_router(repositories_router, prefix="/api/v1")
 app.include_router(runs_router, prefix="/api/v1")
 app.include_router(tasks_router, prefix="/api/v1")
+app.include_router(tests_router, prefix="/api/v1")
 app.include_router(health_router)
 app.include_router(patch_proposals_router, prefix="/api/v1")
 app.include_router(review_router, prefix="/api/v1")

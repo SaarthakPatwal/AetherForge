@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -40,12 +41,17 @@ def run_checks(workspace: Path, module: str = "check_parser") -> dict[str, objec
         "-v",
         module,
     ]
+    started = time.perf_counter()
     try:
         result = subprocess.run(command, capture_output=True, timeout=30, text=True)
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
         raise
-    return {"exit_code": result.returncode, "output": (result.stdout + result.stderr)[-4096:]}
+    return {
+        "exit_code": result.returncode,
+        "duration_ms": round((time.perf_counter() - started) * 1000),
+        "output": (result.stdout + result.stderr)[-4096:],
+    }
 
 
 def main() -> int:

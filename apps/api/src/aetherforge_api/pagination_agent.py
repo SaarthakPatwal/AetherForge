@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aetherforge_api.models import TaskRecord
+from aetherforge_api.models import TaskRecord, TestExecutionRecord
 from aetherforge_api.patch_proposal_store import create_patch_proposal
 from aetherforge_api.repository_inspection import RepositorySnapshot
 from aetherforge_api.run_store import append_run_event
@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[4]
 
 class CheckResult(BaseModel):
     exit_code: int
+    duration_ms: int
     output: str
 
 
@@ -73,6 +74,19 @@ def save_verified(
     )
     if record is None:
         raise ValueError("Run unavailable.")
+    session.add_all(
+        TestExecutionRecord(
+            run_id=run_id,
+            phase=phase,
+            command_profile="python-unittest-v1",
+            exit_code=result.exit_code,
+            duration_ms=result.duration_ms,
+            output=result.output[-8192:],
+            image_digest=repair.image,
+        )
+        for phase, result in (("baseline", repair.baseline), ("patched", repair.patched))
+    )
+    session.flush()
     append_run_event(
         session,
         owner_id=owner_id,

@@ -10,6 +10,7 @@ from aetherforge_api.models.run_event import RunEventRecord
 from aetherforge_api.models.task import TaskRecord
 from aetherforge_api.models.task_assignment import TaskAssignmentRecord
 from aetherforge_api.models.task_dependency import TaskDependencyRecord
+from aetherforge_api.models.test_execution import TestExecutionRecord
 from aetherforge_api.models.user import UserRecord
 
 __all__ = [
@@ -23,5 +24,6 @@ __all__ = [
     "TaskAssignmentRecord",
     "TaskDependencyRecord",
     "TaskRecord",
+    "TestExecutionRecord",
     "UserRecord",
 ]
