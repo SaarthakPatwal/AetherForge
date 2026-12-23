@@ -1,8 +1,11 @@
 """FastAPI application entry point."""
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from aetherforge_api.api.routes.agents import router as agents_router
 from aetherforge_api.api.routes.cancellation import router as cancellation_router
@@ -16,6 +19,11 @@ from aetherforge_api.api.routes.tasks import router as tasks_router
 from aetherforge_api.api.routes.test_executions import router as tests_router
 
 app = FastAPI(title="AetherForge API", version="0.1.0")
+app.mount(
+    "/dashboard",
+    StaticFiles(directory=Path(__file__).parent / "dashboard", html=True),
+    name="dashboard",
+)
 app.include_router(agents_router, prefix="/api/v1")
 app.include_router(evidence_router, prefix="/api/v1")
 app.include_router(repositories_router, prefix="/api/v1")

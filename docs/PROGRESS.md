@@ -92,4 +92,8 @@ The worker now generates and verifies a second controlled repair before human re
 
 ## Completion estimate
 
+### Local dashboard — 23 December 2026
+
+Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).
+
 Planning estimate, not a measured metric: about 60% of the backend repair-workflow MVP is implemented. The broader project vision is less complete because the dashboard, real model integrations, independent review, generalized sandboxed patching, deployment, and fine-tuning/evaluation remain. A single overall percentage would hide those substantial remaining areas.
