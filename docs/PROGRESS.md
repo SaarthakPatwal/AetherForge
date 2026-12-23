@@ -1,6 +1,10 @@
 # AetherForge Development Progress
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
+
+## Follow-up — 23 December 2026
+
+Chromium desktop/mobile dashboard tests now pass, including review/cancel, empty-state and error handling. Fixed cross-run review comment carryover and disabled actions while loading/mutating. A live local API empty-state screenshot was inspected. Added an opt-in OpenAI planner using validated Responses Structured Outputs; the worker selects it through configuration. Live provider validation remains blocked by the absence of an API key. Full suite with browser and Docker cases: **194 passed**. See [the combined log](COMBINED_WORK_LOG_2026-12-23.md) and [provider setup](MODEL_INTEGRATION.md).
 
 ## Current status
 

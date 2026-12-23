@@ -1,8 +1,8 @@
 """Application settings loaded from environment variables."""
 
-from typing import Self
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     )
 
     postgres_db: str
+    planner_provider: Literal["fake", "openai"] = Field(
+        default="fake", validation_alias="AETHERFORGE_PLANNER_PROVIDER"
+    )
+    planner_model: str = Field(default="", validation_alias="AETHERFORGE_PLANNER_MODEL")
+    openai_api_key: SecretStr | None = Field(default=None, repr=False)
     postgres_user: str
     postgres_password: str
     postgres_host: str = "localhost"

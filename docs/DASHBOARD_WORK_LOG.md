@@ -18,11 +18,9 @@ Start PostgreSQL and apply migrations using the existing setup. Run `uv run uvic
 
 The dashboard lists the latest 50 runs and first 100 events. It pauses polling while the browser tab is hidden. API errors appear in the status area. Evidence and diff text are inserted using `textContent`; the page's Content Security Policy restricts scripts, styles, and connections to the same origin.
 
-## Scope
-
 ## Verification
 
-Ruff lint and formatting passed. Pyright reported no errors or warnings. `node --check` accepted the dashboard script. The complete Python suite, including both Docker acceptance cases, passed **184 tests**. The new HTTP test verifies asset serving and the page policy. Browser interaction and visual checks have not yet been performed, so the UI is an initial implementation rather than a fully verified frontend release.
+The initial dashboard checkpoint passed 184 tests. Follow-up Chromium desktop/mobile interaction tests and a live API empty-state visual check are now complete. They found and fixed review-comment carryover. The combined suite now passes 194 tests including the provider adapter tests. See [today's combined log](COMBINED_WORK_LOG_2026-12-23.md) for scope, results, and remaining verification.
 
 ## Remaining scope
 

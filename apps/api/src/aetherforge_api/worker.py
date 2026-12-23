@@ -6,7 +6,6 @@ import time
 from collections.abc import Callable
 from uuid import UUID
 
-from aetherforge_core.domain.fake_planner_model import DeterministicFakePlannerModel
 from aetherforge_core.domain.planner_model import PlannerModel
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -17,6 +16,7 @@ from aetherforge_api.inspection_store import (
     fail_repository_inspection,
     start_repository_inspection,
 )
+from aetherforge_api.model_planner import build_planner
 from aetherforge_api.planning import fail_planning_run, persist_run_plan
 from aetherforge_api.repository_inspection import (
     GitHubRepositoryReader,
@@ -25,6 +25,7 @@ from aetherforge_api.repository_inspection import (
 )
 from aetherforge_api.run_store import claim_next_queued_run
 from aetherforge_api.runtime_limits import expire_worker_run
+from aetherforge_api.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -208,7 +209,7 @@ def main() -> int:
         parser.error("--poll-seconds must be greater than zero")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    worker = RunWorker(SessionLocal, DeterministicFakePlannerModel())
+    worker = RunWorker(SessionLocal, build_planner(settings))
     if args.once:
         worker.run_once()
         return 0
