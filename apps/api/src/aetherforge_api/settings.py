@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     planner_model: str = Field(default="", validation_alias="AETHERFORGE_PLANNER_MODEL")
     openai_api_key: SecretStr | None = Field(default=None, repr=False)
     openai_api_key_file: Path | None = Field(default=None, repr=False)
+    fixed_runner_url: str | None = Field(
+        default=None, validation_alias="AETHERFORGE_FIXED_RUNNER_URL"
+    )
     postgres_user: str
     postgres_password: SecretStr = Field(default=SecretStr(""), repr=False)
     postgres_password_file: Path | None = Field(default=None, repr=False)

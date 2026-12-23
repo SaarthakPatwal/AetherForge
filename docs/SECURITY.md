@@ -42,7 +42,7 @@ Treat user objectives, repository content, test code, model output, tool output,
 
 ## Test sandbox
 
-Repository tests execute untrusted code. The test runner must be separate from the API and database services, non-root, time- and resource-limited, and restricted to a disposable workspace. It must not receive host secrets, production credentials, the Docker socket, or unrestricted network access. Capture bounded stdout/stderr and an exit code. The sandbox configuration must be reviewed before enabling uploaded or arbitrary public repositories.
+Repository tests execute untrusted code. The general test runner must be separate from the API and database services, non-root, time- and resource-limited, and restricted to a disposable workspace. It must not receive host secrets, production credentials, the Docker socket, or unrestricted network access. Capture bounded stdout/stderr and an exit code. The sandbox configuration must be reviewed before enabling uploaded or arbitrary public repositories. The hosted fixed runner currently handles only the bundled pagination fixture; it has no API/database credentials or Docker socket and does not accept arbitrary repository code or commands.
 
 For the hosted MVP, use a controlled repository onboarding policy. A publicly reachable app must not imply unrestricted execution of arbitrary repositories. Stronger isolation and multi-tenant review are required before widening access.
 

@@ -10,7 +10,7 @@ Deploy a demonstrable MVP within the one-month target while keeping the API, wor
 
 ## Local development
 
-The local environment uses Docker Compose for PostgreSQL. The API and polling worker run as separate Python processes, and the test runner remains a future isolated service. `.env` files remain local and untracked; `.env.example` contains only placeholder names and safe defaults. The current worker uses a deterministic fake planner and can inspect allowlisted public GitHub repositories read-only; it does not execute repository code.
+The local environment uses Docker Compose for PostgreSQL. The API and polling worker run as separate Python processes. The local controlled evaluation uses Docker containers; the VPS stack has a separate fixed-scope runner for the bundled pagination case. General repository execution remains future work. `.env` files remain local and untracked; `.env.example` contains only placeholder names and safe defaults. The worker uses a deterministic fake planner by default or an explicitly configured OpenAI planner and can inspect allowlisted public GitHub repositories read-only.
 
 Start the local planning workflow from the project root after configuring `.env` and the trusted repository allowlist:
 

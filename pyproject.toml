@@ -40,8 +40,8 @@ pythonVersion = "3.14"
 typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
-extraPaths = ["packages/aetherforge_core/src", "apps/api/src"]
+extraPaths = [".", "packages/aetherforge_core/src", "apps/api/src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["packages/aetherforge_core/src", "apps/api/src"]
+pythonpath = [".", "packages/aetherforge_core/src", "apps/api/src"]

@@ -1,0 +1,11 @@
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    AETHERFORGE_FIXED_RUNNER=1
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10002 --create-home runner
+COPY evaluation ./evaluation
+USER 10002:10002
+CMD ["python", "-m", "evaluation.fixed_runner"]

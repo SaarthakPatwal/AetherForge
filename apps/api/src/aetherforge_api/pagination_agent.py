@@ -1,8 +1,10 @@
 """Worker integration for the bundled pagination repair evaluation."""
 
 import hashlib
+import json
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 from uuid import UUID
 
@@ -15,6 +17,7 @@ from aetherforge_api.patch_proposal_store import create_patch_proposal
 from aetherforge_api.repository_inspection import RepositorySnapshot
 from aetherforge_api.run_store import append_run_event
 from aetherforge_api.schemas.patch_proposal import validate_unified_diff
+from aetherforge_api.settings import settings
 
 OBJECTIVE = "Repair pagination for partial pages"
 TARGET = "evaluation/pagination_repair/pages.py"
@@ -28,7 +31,10 @@ class CheckResult(BaseModel):
 
 
 class VerifiedRepair(BaseModel):
+    fixture: str
+    verified: bool
     diff: str
+    diff_sha256: str
     image: str
     source_hash: str
     baseline: CheckResult
@@ -42,15 +48,32 @@ def verify_case(snapshot: RepositorySnapshot) -> VerifiedRepair:
         for item in snapshot.files
     ):
         raise ValueError("The inspected source does not match the pagination fixture.")
-    result = subprocess.run(
-        [sys.executable, str(ROOT / "evaluation/verify_pagination_repair.py")],
-        capture_output=True,
-        timeout=100,
-        check=True,
-    )
-    repair = VerifiedRepair.model_validate_json(result.stdout)
-    if repair.source_hash != hashlib.sha256(source.encode()).hexdigest():
-        raise ValueError("Fixture changed during verification.")
+    if settings.fixed_runner_url:
+        request = urllib.request.Request(
+            settings.fixed_runner_url.rstrip("/") + "/verify/pagination",
+            data=json.dumps({"source_hash": hashlib.sha256(source.encode()).hexdigest()}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=100) as response:
+            repair = VerifiedRepair.model_validate_json(response.read(32_768))
+    else:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "evaluation/verify_pagination_repair.py")],
+            capture_output=True,
+            timeout=100,
+            check=True,
+        )
+        repair = VerifiedRepair.model_validate_json(result.stdout)
+    if (
+        repair.fixture != "pagination_repair"
+        or not repair.verified
+        or repair.source_hash != hashlib.sha256(source.encode()).hexdigest()
+        or repair.diff_sha256 != hashlib.sha256(repair.diff.encode()).hexdigest()
+        or repair.baseline.exit_code != 1
+        or repair.patched.exit_code != 0
+    ):
+        raise ValueError("Fixed repair evidence did not validate.")
     return repair
 
 

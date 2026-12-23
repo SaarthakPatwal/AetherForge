@@ -6,7 +6,8 @@
 secrets
 docs
 tests
-evaluation
 __pycache__
 .pytest_cache
 .ruff_cache
+evaluation/*.json
+evaluation/*.html
