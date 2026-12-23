@@ -9,7 +9,7 @@ function selectRun(id) {
   el('comment').value = ''; el('decision').value = 'approve';
   el('title').textContent = 'Loading run…'; el('status').textContent = '';
   el('cancel').disabled = true; el('decide').disabled = true;
-  for (const panel of ['tasks','events','evidence','patches','tests','saved-review']) el(panel).replaceChildren();
+  for (const panel of ['tasks','events','evidence','patches','tests','automated-reviews','saved-review']) el(panel).replaceChildren();
   if (typeof EventSource !== 'undefined') {
     liveEvents = new EventSource('/api/v1/runs/' + encodeURIComponent(id) + '/stream');
     liveEvents.addEventListener('run-event', () => { if (selected === id && !mutating) details().catch(error => message(error.message)); });
@@ -36,7 +36,7 @@ async function runs() {
 async function details() {
   if (!selected) return;
   const ticket = ++generation, path = '/runs/' + selected;
-  const [run,tasks,events,evidence,patches,tests] = await Promise.all([api(path),api(path+'/tasks'),api(path+'/events?limit=100'),api(path+'/evidence'),api(path+'/patch-proposals'),api(path+'/tests')]);
+  const [run,tasks,events,evidence,patches,tests,reviews] = await Promise.all([api(path),api(path+'/tasks'),api(path+'/events?limit=100'),api(path+'/evidence'),api(path+'/patch-proposals'),api(path+'/tests'),api(path+'/automated-reviews')]);
   if (ticket !== generation) return;
   el('title').textContent = run.objective; el('status').textContent = run.status + ' · ' + run.id;
   el('cancel').disabled = mutating || terminal.has(run.status); el('decide').disabled = mutating || run.status !== 'awaiting_review';
@@ -44,6 +44,7 @@ async function details() {
   show('tasks',tasks); show('events',events,x => x.sequence + ' · ' + x.event_type + '\n' + x.summary); show('evidence',evidence);
   show('patches',patches,x => x.summary + '\n\n' + x.diff);
   show('tests',tests,x => x.phase + ' · exit ' + x.exit_code + ' · ' + x.duration_ms + ' ms\n' + x.image_digest + '\n' + x.output);
+  show('automated-reviews',reviews,x => x.verdict + ' · ' + x.reviewer_model + '\n' + x.summary);
   el('saved-review').textContent = '';
   if (terminal.has(run.status)) { const response = await fetch('/api/v1'+path+'/review'); if (response.ok) { const review = await response.json(); if (ticket === generation) el('saved-review').textContent = review.decision + ': ' + review.comment; } }
 }

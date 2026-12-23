@@ -87,7 +87,16 @@ def test_stored_proposal_repairs_fixture(
         (proposal,) = api_client.get(url + "/patch-proposals").json()
         assert "(items + size - 1) // size" in proposal["diff"]
         events = api_client.get(url + "/events").json()
-        assert events[-1]["event_type"] == "repair.verified"
+        assert [item["event_type"] for item in events[-2:]] == [
+            "repair.verified",
+            "repair.reviewed",
+        ]
+        reviews_response = api_client.get(url + "/automated-reviews")
+        assert reviews_response.status_code == 200
+        (review,) = reviews_response.json()
+        assert review["proposal_id"] == proposal["id"]
+        assert review["verdict"] == "pass"
+        assert review["reviewer_model"] == "fixed-policy-v1"
         test_evidence = api_client.get(url + "/tests")
         assert test_evidence.status_code == 200
         evidence = [
@@ -100,7 +109,8 @@ def test_stored_proposal_repairs_fixture(
         assert all(item.image_digest.startswith("python@sha256:") for item in evidence)
         monkeypatch.setattr(settings, "demo_owner_subject", f"other-{uuid4()}")
         assert api_client.get(url + "/tests").status_code == 404
-        assert proposal["diff_hash"] in events[-1]["summary"]
+        assert api_client.get(url + "/automated-reviews").status_code == 404
+        assert proposal["diff_hash"] in events[-2]["summary"]
         return
     repair = next(
         t

@@ -10,6 +10,8 @@ from aetherforge_core.domain.planner_model import PlannerModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from aetherforge_api import pagination_agent
+from aetherforge_api.automated_review_store import save_automated_review
+from aetherforge_api.automated_reviewer import FixedPolicyReviewer, Reviewer, build_reviewer
 from aetherforge_api.database import SessionLocal
 from aetherforge_api.inspection_store import (
     complete_repository_inspection,
@@ -40,12 +42,14 @@ class RunWorker:
         *,
         owner_id: UUID | None = None,
         repository_reader: RepositoryReader | None = None,
+        reviewer: Reviewer | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._session_factory = session_factory
         self._planner_model = planner_model
         self._owner_id = owner_id
         self._repository_reader = repository_reader or GitHubRepositoryReader()
+        self._reviewer = reviewer or FixedPolicyReviewer()
         self._clock = clock
 
     def run_once(self) -> bool:
@@ -142,9 +146,20 @@ class RunWorker:
                 repair = pagination_agent.verify_case(snapshot)
                 if self._expire_if_due(owner_id, run_id, deadline):
                     return True
+                assessment = self._reviewer.assess(repair)
+                if self._expire_if_due(owner_id, run_id, deadline):
+                    return True
                 with self._session_factory.begin() as session:
-                    pagination_agent.save_verified(
+                    proposal = pagination_agent.save_verified(
                         session, owner_id, run_id, snapshot.revision, repair
+                    )
+                    save_automated_review(
+                        session,
+                        owner_id=owner_id,
+                        run_id=run_id,
+                        proposal_id=proposal.id,
+                        reviewer_model=self._reviewer.model_id,
+                        assessment=assessment,
                     )
             except Exception as error:
                 logger.error(
@@ -209,7 +224,7 @@ def main() -> int:
         parser.error("--poll-seconds must be greater than zero")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    worker = RunWorker(SessionLocal, build_planner(settings))
+    worker = RunWorker(SessionLocal, build_planner(settings), reviewer=build_reviewer(settings))
     if args.once:
         worker.run_once()
         return 0

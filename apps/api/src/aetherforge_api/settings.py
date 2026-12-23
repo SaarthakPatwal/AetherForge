@@ -44,6 +44,9 @@ class Settings(BaseSettings):
         default="fake", validation_alias="AETHERFORGE_PLANNER_PROVIDER"
     )
     planner_model: str = Field(default="", validation_alias="AETHERFORGE_PLANNER_MODEL")
+    reviewer_provider: Literal["fixed", "openai"] = Field(
+        default="fixed", validation_alias="AETHERFORGE_REVIEWER_PROVIDER"
+    )
     openai_api_key: SecretStr | None = Field(default=None, repr=False)
     openai_api_key_file: Path | None = Field(default=None, repr=False)
     fixed_runner_url: str | None = Field(

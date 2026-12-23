@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aetherforge_api.models import TaskRecord, TestExecutionRecord
+from aetherforge_api.models import PatchProposalRecord, TaskRecord, TestExecutionRecord
 from aetherforge_api.patch_proposal_store import create_patch_proposal
 from aetherforge_api.repository_inspection import RepositorySnapshot
 from aetherforge_api.run_store import append_run_event
@@ -79,7 +79,7 @@ def verify_case(snapshot: RepositorySnapshot) -> VerifiedRepair:
 
 def save_verified(
     session: Session, owner_id: UUID, run_id: UUID, revision: str, repair: VerifiedRepair
-) -> None:
+) -> PatchProposalRecord:
     task = session.scalars(
         select(TaskRecord).where(
             TaskRecord.run_id == run_id,
@@ -118,3 +118,4 @@ def save_verified(
         summary=f"Pagination fixture: baseline exit {repair.baseline.exit_code}, patched exit "
         f"{repair.patched.exit_code}. Diff SHA-256 {record.diff_hash}.",
     )
+    return record

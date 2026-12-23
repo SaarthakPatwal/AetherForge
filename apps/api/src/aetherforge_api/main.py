@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from aetherforge_api.api.routes.agents import router as agents_router
+from aetherforge_api.api.routes.automated_reviews import router as automated_reviews_router
 from aetherforge_api.api.routes.cancellation import router as cancellation_router
 from aetherforge_api.api.routes.event_stream import router as event_stream_router
 from aetherforge_api.api.routes.evidence import router as evidence_router
@@ -26,6 +27,7 @@ app.mount(
     name="dashboard",
 )
 app.include_router(agents_router, prefix="/api/v1")
+app.include_router(automated_reviews_router, prefix="/api/v1")
 app.include_router(evidence_router, prefix="/api/v1")
 app.include_router(event_stream_router, prefix="/api/v1")
 app.include_router(repositories_router, prefix="/api/v1")

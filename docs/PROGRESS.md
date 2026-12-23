@@ -104,6 +104,12 @@ The worker now generates and verifies a second controlled repair before human re
 
 ## Completion estimate
 
+### Advisory repair review checkpoint
+
+The controlled pagination repair now receives a separate assessment before its proposal and test evidence are committed. The assessment is stored with the proposal, appears in the run event history, and is visible through an owner-scoped API and the dashboard. The local default uses a fixed policy reviewer; a separate OpenAI reviewer adapter is available in settings but is not enabled in the VPS stack. Human approval still decides the run outcome and does not apply or merge the patch. Migration `e924f58a79ac` is applied locally. Ruff, Pyright, Alembic schema check, and all 206 tests passed with browser and Docker cases enabled.
+
+General model-generated patching, robust worker recovery, live OpenAI evaluation, public authentication, and fine-tuning remain open. The project is not complete.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).
