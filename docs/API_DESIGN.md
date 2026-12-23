@@ -104,3 +104,7 @@ To poll, retain the last returned sequence and pass it as after_sequence on the 
 ## Controlled test evidence
 
 `GET /api/v1/runs/{run_id}/tests` returns saved baseline and patched execution records for the verified pagination fixture. Each record includes its phase, server-selected command profile, exit code, duration, bounded combined output, sandbox image digest, and creation time. The run lookup is owner-scoped; unknown and other-owner runs return 404. An empty list means no test evidence has been saved for that run. This endpoint does not accept a command from the client.
+
+## Live run events
+
+`GET /api/v1/runs/{run_id}/stream` serves Server-Sent Events for the controlled owner. It sends ordered `run-event` frames with the database sequence as the SSE ID and a JSON `RunEventResponse` payload. Clients can resume with `Last-Event-ID` or `after_sequence`; invalid or oversized cursors return 422. The server reads at most 100 events per database poll, emits keepalives, and releases each session before waiting. Unknown or other-owner runs return 404 before the stream begins. The local dashboard opens one stream for the selected run, refreshes its detail panels on an event, and retains periodic refresh as a fallback.

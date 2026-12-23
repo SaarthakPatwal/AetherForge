@@ -4,6 +4,8 @@
 
 ## Follow-up — 23 December 2026
 
+**Current checkpoint:** Live run event delivery now uses owner-scoped, resumable Server-Sent Events. The dashboard listens for events and refreshes the selected run; periodic refresh remains available when a connection drops. The SSE frame and cursor boundary tests pass. Full browser and Docker suite: **202 passed**. See [the event stream log](EVENT_STREAM_LOG_2026-12-23.md).
+
 Chromium desktop/mobile dashboard tests now pass, including review/cancel, empty-state and error handling. Fixed cross-run review comment carryover and disabled actions while loading/mutating. A live local API empty-state screenshot was inspected. Added an opt-in OpenAI planner using validated Responses Structured Outputs; the worker selects it through configuration. Live provider validation remains blocked by the absence of an API key. Full suite with browser and Docker cases: **194 passed**. See [the combined log](COMBINED_WORK_LOG_2026-12-23.md) and [provider setup](MODEL_INTEGRATION.md).
 
 ## Current status

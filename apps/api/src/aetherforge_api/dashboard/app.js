@@ -1,14 +1,20 @@
 "use strict";
 const el = id => document.getElementById(id);
-let selected = null, generation = 0, polling = false, mutating = false;
+let selected = null, generation = 0, polling = false, mutating = false, liveEvents = null;
 const terminal = new Set(['completed','failed','cancelled','needs_investigation']);
 const message = text => { el('message').textContent = text; };
 function selectRun(id) {
+  if (liveEvents) { liveEvents.close(); liveEvents = null; }
   selected = id; generation++;
   el('comment').value = ''; el('decision').value = 'approve';
   el('title').textContent = 'Loading run…'; el('status').textContent = '';
   el('cancel').disabled = true; el('decide').disabled = true;
   for (const panel of ['tasks','events','evidence','patches','tests','saved-review']) el(panel).replaceChildren();
+  if (typeof EventSource !== 'undefined') {
+    liveEvents = new EventSource('/api/v1/runs/' + encodeURIComponent(id) + '/stream');
+    liveEvents.addEventListener('run-event', () => { if (selected === id && !mutating) details().catch(error => message(error.message)); });
+    liveEvents.onerror = () => { if (selected === id && liveEvents) message('Live updates disconnected; periodic refresh remains active.'); };
+  }
 }
 async function api(path, options = {}) {
   const response = await fetch('/api/v1' + path, {signal:AbortSignal.timeout(15000), headers:{'Content-Type':'application/json'}, ...options});
@@ -34,6 +40,7 @@ async function details() {
   if (ticket !== generation) return;
   el('title').textContent = run.objective; el('status').textContent = run.status + ' · ' + run.id;
   el('cancel').disabled = mutating || terminal.has(run.status); el('decide').disabled = mutating || run.status !== 'awaiting_review';
+  if (terminal.has(run.status) && liveEvents) { liveEvents.close(); liveEvents = null; }
   show('tasks',tasks); show('events',events,x => x.sequence + ' · ' + x.event_type + '\n' + x.summary); show('evidence',evidence);
   show('patches',patches,x => x.summary + '\n\n' + x.diff);
   show('tests',tests,x => x.phase + ' · exit ' + x.exit_code + ' · ' + x.duration_ms + ' ms\n' + x.image_digest + '\n' + x.output);

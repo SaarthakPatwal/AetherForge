@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from aetherforge_api.api.routes.agents import router as agents_router
 from aetherforge_api.api.routes.cancellation import router as cancellation_router
+from aetherforge_api.api.routes.event_stream import router as event_stream_router
 from aetherforge_api.api.routes.evidence import router as evidence_router
 from aetherforge_api.api.routes.health import router as health_router
 from aetherforge_api.api.routes.patch_proposals import router as patch_proposals_router
@@ -26,6 +27,7 @@ app.mount(
 )
 app.include_router(agents_router, prefix="/api/v1")
 app.include_router(evidence_router, prefix="/api/v1")
+app.include_router(event_stream_router, prefix="/api/v1")
 app.include_router(repositories_router, prefix="/api/v1")
 app.include_router(runs_router, prefix="/api/v1")
 app.include_router(tasks_router, prefix="/api/v1")
