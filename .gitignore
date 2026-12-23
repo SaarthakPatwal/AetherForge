@@ -13,6 +13,8 @@ venv/
 .env
 .env.*
 !.env.example
+!.env.vps.example
+secrets/
 
 # Build and packaging output
 build/

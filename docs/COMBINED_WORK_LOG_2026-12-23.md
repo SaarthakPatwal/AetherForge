@@ -73,3 +73,13 @@ Open `http://127.0.0.1:8000/dashboard/`. Run the worker separately when processi
 ## Remaining work
 
 Live provider evaluation, general model-generated repair, independent automated review, durable worker recovery, production authentication/frontend/deployment, and fine-tuning remain. Today's checkpoint improves usability and adds the first real provider adapter; it does not establish 80% completion of the full project vision.
+
+## VPS and OpenAI deployment follow-up
+
+The deployment target is now Docker Compose on one VPS, with OpenAI as the model provider. Added `Dockerfile.api`, `compose.vps.yaml`, `.dockerignore`, and `.env.vps.example`. The image installs only locked runtime dependencies and runs the application as a nonroot user. Compose starts PostgreSQL, applies migrations, then starts the API and OpenAI-configured worker. The API binds to VPS loopback for SSH-tunnel access. PostgreSQL has no host port; the OpenAI secret is mounted only into the worker.
+
+`settings.py` now reads PostgreSQL and OpenAI credentials from mounted files, while `database.py` uses the protected password value. `.gitignore` excludes the real VPS environment and `secrets/` directory. `tests/unit/test_secret_file_settings.py` checks secret-file precedence, missing-file failure, and hidden values in settings output. The detailed setup and limitations are in [VPS_DEPLOYMENT.md](VPS_DEPLOYMENT.md).
+
+The isolated local smoke test used a separate Compose project and dummy secrets. It built the image, applied migration `c8e14b9a37fd`, reached API readiness, returned HTTP 200 for the dashboard, and confirmed the OpenAI secret was present only in the worker. The first network layout blocked the host loopback port; adding a separate API front network fixed it. The API and worker then passed readiness checks with read-only filesystems and dropped capabilities. The disposable containers, volume, networks, and dummy files were removed afterward.
+
+**Final verification for this follow-up:** 205 tests passed with browser and Docker cases enabled; Ruff lint/format and Pyright passed. An actual VPS and usable OpenAI key are still needed for remote and live-provider verification. The hosted sandbox runner and production authentication/TLS remain unfinished, so this is a private deployment foundation rather than the complete project.

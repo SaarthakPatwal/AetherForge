@@ -1,5 +1,6 @@
 """Application settings loaded from environment variables."""
 
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
@@ -44,8 +45,10 @@ class Settings(BaseSettings):
     )
     planner_model: str = Field(default="", validation_alias="AETHERFORGE_PLANNER_MODEL")
     openai_api_key: SecretStr | None = Field(default=None, repr=False)
+    openai_api_key_file: Path | None = Field(default=None, repr=False)
     postgres_user: str
-    postgres_password: str
+    postgres_password: SecretStr = Field(default=SecretStr(""), repr=False)
+    postgres_password_file: Path | None = Field(default=None, repr=False)
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     demo_owner_subject: str = Field(
@@ -56,6 +59,24 @@ class Settings(BaseSettings):
         default_factory=_empty_allowlist,
         validation_alias="AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES",
     )
+
+    @model_validator(mode="after")
+    def load_secret_files(self) -> Self:
+        """Read deployment secrets from mounted files without logging their values."""
+        try:
+            if self.postgres_password_file is not None:
+                self.postgres_password = SecretStr(
+                    self.postgres_password_file.read_text(encoding="utf-8").strip()
+                )
+            if self.openai_api_key_file is not None:
+                self.openai_api_key = SecretStr(
+                    self.openai_api_key_file.read_text(encoding="utf-8").strip()
+                )
+        except OSError:
+            raise ValueError("Configured secret file could not be read.") from None
+        if not self.postgres_password.get_secret_value():
+            raise ValueError("PostgreSQL password is required.")
+        return self
 
     @model_validator(mode="after")
     def ensure_unique_allowlisted_repository_ids(self) -> Self:

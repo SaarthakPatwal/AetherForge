@@ -1,0 +1,17 @@
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/apps/api/src:/app/packages/aetherforge_core/src \
+    UV_CACHE_DIR=/tmp/uv-cache
+
+WORKDIR /app
+RUN python -m pip install --no-cache-dir uv==0.11.16
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project && rm -rf /tmp/uv-cache
+COPY apps/api ./apps/api
+COPY packages/aetherforge_core ./packages/aetherforge_core
+COPY alembic.ini ./alembic.ini
+RUN useradd --uid 10001 --create-home aetherforge
+USER 10001:10001
+CMD [".venv/bin/python", "-m", "uvicorn", "aetherforge_api.main:app", "--host", "0.0.0.0", "--port", "8000"]

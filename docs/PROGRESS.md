@@ -4,6 +4,10 @@
 
 ## Follow-up — 23 December 2026
 
+**VPS deployment checkpoint:** Docker Compose on one VPS and OpenAI are the selected targets. Added a nonroot application image, an internal PostgreSQL network, separate API and worker networks, mounted secret files, a migration job, and loopback-only dashboard access. An isolated local Compose smoke test built and started the stack, applied the current migration, and verified API readiness and dashboard HTTP 200. The hosted test runner, authentication/TLS, live model call, and actual VPS deployment remain open. See [VPS deployment](VPS_DEPLOYMENT.md).
+
+**Verification after this checkpoint:** 205 tests passed with Chromium and Docker enabled. Ruff lint and formatting passed; Pyright reported zero errors, warnings, or information messages. The smoke stack was removed after verification.
+
 **Current checkpoint:** Live run event delivery now uses owner-scoped, resumable Server-Sent Events. The dashboard listens for events and refreshes the selected run; periodic refresh remains available when a connection drops. The SSE frame and cursor boundary tests pass. Full browser and Docker suite: **202 passed**. See [the event stream log](EVENT_STREAM_LOG_2026-12-23.md).
 
 Chromium desktop/mobile dashboard tests now pass, including review/cancel, empty-state and error handling. Fixed cross-run review comment carryover and disabled actions while loading/mutating. A live local API empty-state screenshot was inspected. Added an opt-in OpenAI planner using validated Responses Structured Outputs; the worker selects it through configuration. Live provider validation remains blocked by the absence of an API key. Full suite with browser and Docker cases: **194 passed**. See [the combined log](COMBINED_WORK_LOG_2026-12-23.md) and [provider setup](MODEL_INTEGRATION.md).

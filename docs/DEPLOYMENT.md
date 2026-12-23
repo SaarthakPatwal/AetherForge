@@ -1,6 +1,8 @@
 # Deployment Plan
 
-**Status:** Target design; hosting vendor and production settings are not selected.
+**Status:** Docker Compose on a single VPS selected. An isolated local smoke test of the VPS stack has passed. Hosted deployment and public authentication remain pending.
+
+The implemented VPS Compose stack, secret setup, checks, and known limits are in [VPS_DEPLOYMENT.md](VPS_DEPLOYMENT.md). It binds the dashboard/API to the VPS loopback interface for access through an SSH tunnel. Do not expose this demo-identity API directly to the public internet.
 
 ## Deployment goals
 
