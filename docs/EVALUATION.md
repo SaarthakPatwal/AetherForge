@@ -1,6 +1,12 @@
 # Evaluation Plan
 
-**Status:** Proposed measurement plan. No performance results have been collected.
+**Status:** Proposed model measurement plan. One controlled infrastructure baseline has been collected.
+
+## Controlled fixture baseline
+
+Run `uv run python evaluation/run_baseline.py --output evaluation/baseline_report.json` from the repository root with Docker Desktop running and the pinned Python runner image available. The command replays the parser and pagination fixtures, checks that the original version fails and the repaired version passes, and exits unsuccessfully if either case fails. The saved report includes per-case exit codes, durations, diff hashes, and the runner base image ID.
+
+The current report records **2 of 2 controlled fixtures passing**. It makes **zero model calls** and does **not** measure agent generalization or fine-tuned model quality. Future model evaluations need a separate held-out task set, a fixed budget, and comparisons against this controlled infrastructure baseline.
 
 ## Evaluation principles
 

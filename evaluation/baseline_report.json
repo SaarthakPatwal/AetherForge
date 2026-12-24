@@ -1,0 +1,30 @@
+{
+  "scope": "controlled_bundled_fixtures",
+  "model_calls": 0,
+  "fine_tuned_model_evaluated": false,
+  "case_count": 2,
+  "passed_count": 2,
+  "pass_rate": 1.0,
+  "cases": [
+    {
+      "fixture": "parser_repair",
+      "passed": true,
+      "baseline_exit_code": 1,
+      "patched_exit_code": 0,
+      "baseline_duration_ms": 889,
+      "patched_duration_ms": 619,
+      "diff_sha256": "53551fb926f7af6eac124830e7daf3b808852beeb6a06096ed3067201ca1baf5",
+      "runner_base_image": "python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76"
+    },
+    {
+      "fixture": "pagination_repair",
+      "passed": true,
+      "baseline_exit_code": 1,
+      "patched_exit_code": 0,
+      "baseline_duration_ms": 613,
+      "patched_duration_ms": 618,
+      "diff_sha256": "3e4566264d4a1aea36afee3854dacebc5a3d99b6cb4fcc7d4432e3b2ba9dff26",
+      "runner_base_image": "python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76"
+    }
+  ]
+}

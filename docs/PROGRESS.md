@@ -116,6 +116,10 @@ The worker now stores an absolute deadline when it claims a run. On each polling
 
 Verification: Ruff and Pyright clean, Alembic found no schema drift, 209 tests passed with browser and Docker cases enabled. A live VPS recovery drill remains to be done.
 
+### Controlled evaluation baseline
+
+Added a repeatable aggregation command and saved report for the two bundled repair fixtures. Both failed before their known repair and passed afterward in the restricted Docker runner. This measures the test infrastructure, not OpenAI planning, autonomous repair, or fine-tuning. See [EVALUATION.md](EVALUATION.md) and [the report](../evaluation/baseline_report.json).
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).
