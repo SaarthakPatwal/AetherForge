@@ -128,6 +128,10 @@ Added `.github/workflows/ci.yml` for pushes and pull requests to `main`. It inst
 
 The review store now checks that a proposal belongs to the run and owner before saving a finding. Migration `c73c62db478a` adds a composite foreign key so PostgreSQL also rejects cross-run review links. Tests cover a mismatched run and a fixed reviewer that flags contradictory evidence or an unexpected formula. The full local suite passed 213 tests with Docker and browser checks enabled; Ruff, Pyright, and Alembic schema checks were clean.
 
+### Task dependency ordering checkpoint
+
+Added a shared check that all prerequisite tasks are completed before starting repository inspection or accepting a repair proposal. The controlled automated reviewer now completes its assigned review task and assignment when its finding is stored. Tests cover blocked inspection, blocked patch submission, and review task completion. Ruff, Pyright, Alembic schema check, and the full Docker/browser suite passed (214 tests). This enforces ordering for the implemented paths; a general agent scheduler and arbitrary repository execution are still open work.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

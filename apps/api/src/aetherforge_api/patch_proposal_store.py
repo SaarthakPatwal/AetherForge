@@ -16,6 +16,7 @@ from aetherforge_api.models import (
     UserRecord,
 )
 from aetherforge_api.run_store import append_run_event
+from aetherforge_api.task_readiness import prerequisites_complete
 
 
 class PatchProposalConflict(ValueError):
@@ -62,6 +63,8 @@ def create_patch_proposal(
     )
     if repair_task is None:
         raise PatchProposalConflict("An assigned repair task is required for this proposal.")
+    if not prerequisites_complete(session, run_id=run_id, task_id=task_id):
+        raise PatchProposalConflict("Repair task prerequisites are not complete.")
     assignment = session.scalar(
         select(TaskAssignmentRecord)
         .where(

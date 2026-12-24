@@ -90,7 +90,7 @@ def test_stored_proposal_repairs_fixture(
         assert "(items + size - 1) // size" in proposal["diff"]
         events = api_client.get(url + "/events").json()
         assert [item["event_type"] for item in events[-2:]] == [
-            "repair.verified",
+            "task.completed",
             "repair.reviewed",
         ]
         reviews_response = api_client.get(url + "/automated-reviews")
@@ -99,6 +99,12 @@ def test_stored_proposal_repairs_fixture(
         assert review["proposal_id"] == proposal["id"]
         assert review["verdict"] == "pass"
         assert review["reviewer_model"] == "fixed-policy-v1"
+        review_task = next(
+            task
+            for task in api_client.get(url + "/tasks").json()
+            if "python.review" in task["required_capabilities"]
+        )
+        assert review_task["status"] == "completed"
         with pytest.raises(ValueError, match="must belong to the owned run"):
             save_automated_review(
                 db_session,
@@ -121,7 +127,9 @@ def test_stored_proposal_repairs_fixture(
         monkeypatch.setattr(settings, "demo_owner_subject", f"other-{uuid4()}")
         assert api_client.get(url + "/tests").status_code == 404
         assert api_client.get(url + "/automated-reviews").status_code == 404
-        assert proposal["diff_hash"] in events[-2]["summary"]
+        assert proposal["diff_hash"] in next(
+            event["summary"] for event in events if event["event_type"] == "repair.verified"
+        )
         return
     repair = next(
         t

@@ -17,6 +17,7 @@ from aetherforge_api.models import (
 )
 from aetherforge_api.repository_inspection import EvidenceDraft, RepositorySnapshot
 from aetherforge_api.run_store import append_run_event
+from aetherforge_api.task_readiness import prerequisites_complete
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +73,8 @@ def start_repository_inspection(
         .with_for_update(of=TaskRecord)
     )
     if task is None:
+        return None
+    if not prerequisites_complete(session, run_id=run_id, task_id=task.id):
         return None
     assignment = session.scalar(
         select(TaskAssignmentRecord)

@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+from aetherforge_api.inspection_store import start_repository_inspection
 from aetherforge_api.models import (
     AgentCardRecord,
     EvidenceRecord,
@@ -24,10 +25,13 @@ from aetherforge_api.run_store import claim_next_queued_run, create_run
 from aetherforge_api.runtime_limits import recover_overdue_worker_run
 from aetherforge_api.seed_agents import seed_demo_agents
 from aetherforge_api.settings import AllowedGitHubRepository, settings
+from aetherforge_api.task_readiness import prerequisites_complete
 from aetherforge_api.worker import RunWorker
 from aetherforge_core.domain.fake_planner_model import DeterministicFakePlannerModel
 from aetherforge_core.domain.objective import Objective
 from aetherforge_core.domain.run_limits import RunLimits
+from aetherforge_core.domain.task import Task
+from aetherforge_core.domain.task_dependency import TaskDependency
 from aetherforge_core.domain.task_plan import TaskPlan
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -94,6 +98,43 @@ class FailingRepositoryReader:
     def inspect(self, *, provider_repo_id: str, ref: str, objective: str) -> RepositorySnapshot:
         del provider_repo_id, ref, objective
         raise RuntimeError("Untrusted provider response detail.")
+
+
+def test_inspection_waits_for_planned_prerequisite(db_session: Session) -> None:
+    owner_id, run = create_queued_run(db_session)
+    seed_demo_agents(db_session)
+    assert claim_next_queued_run(db_session, owner_id=owner_id) is not None
+    preflight = Task(
+        id=uuid4(),
+        objective_id=run.objective_id,
+        title="Preflight review",
+        description="Check the task before repository inspection.",
+        required_capabilities=("python.review",),
+    )
+    inspection = Task(
+        id=uuid4(),
+        objective_id=run.objective_id,
+        title="Inspect repository",
+        description="Read the authorized source.",
+        required_capabilities=("python.inspect",),
+    )
+    plan = TaskPlan(
+        objective_id=run.objective_id,
+        tasks=(preflight, inspection),
+        dependencies=(TaskDependency(inspection.id, preflight.id),),
+    )
+    assert (
+        persist_run_plan(db_session, owner_id=owner_id, run_id=run.id, plan=plan).status
+        == "executing"
+    )
+    assert not prerequisites_complete(db_session, run_id=run.id, task_id=inspection.id)
+    assert start_repository_inspection(db_session, owner_id=owner_id, run_id=run.id) is None
+    preflight_record = db_session.get(TaskRecord, preflight.id)
+    assert preflight_record is not None
+    preflight_record.status = "completed"
+    db_session.flush()
+    assert prerequisites_complete(db_session, run_id=run.id, task_id=inspection.id)
+    assert start_repository_inspection(db_session, owner_id=owner_id, run_id=run.id) is not None
 
 
 def test_planning_persists_tasks_dependencies_and_capability_assignments(
@@ -330,6 +371,25 @@ def test_api_submitted_objective_completes_local_planning_checkpoint(
         )
     )
     assert repair_task is not None
+    preflight = TaskRecord(
+        run_id=run_id,
+        objective_id=run.objective_id,
+        title="Preflight check",
+        description="Complete before submitting the repair.",
+        required_capabilities=["python.review"],
+        status="assigned",
+    )
+    db_session.add(preflight)
+    db_session.flush()
+    db_session.add(
+        TaskDependencyRecord(
+            run_id=run_id,
+            task_id=repair_task.id,
+            depends_on_task_id=preflight.id,
+        )
+    )
+    db_session.flush()
+    db_session.commit()
     patch_diff = """diff --git a/src/parser.py b/src/parser.py
 index 1111111..2222222 100644
 --- a/src/parser.py
@@ -339,14 +399,20 @@ index 1111111..2222222 100644
 +def parser_value(raw: str) -> str:
     return raw.strip()
 """
+    proposal_payload = {
+        "task_id": str(repair_task.id),
+        "base_revision": "a" * 40,
+        "summary": "Make the parser signature explicit.",
+        "diff": patch_diff,
+    }
+    blocked_proposal = api_client.post(
+        f"/api/v1/runs/{run_id}/patch-proposals", json=proposal_payload
+    )
+    assert blocked_proposal.status_code == 409
+    preflight.status = "completed"
+    db_session.flush()
     proposal_response = api_client.post(
-        f"/api/v1/runs/{run_id}/patch-proposals",
-        json={
-            "task_id": str(repair_task.id),
-            "base_revision": "a" * 40,
-            "summary": "Make the parser signature explicit.",
-            "diff": patch_diff,
-        },
+        f"/api/v1/runs/{run_id}/patch-proposals", json=proposal_payload
     )
     assert proposal_response.status_code == 201
     proposal = proposal_response.json()
