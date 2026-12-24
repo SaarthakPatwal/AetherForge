@@ -120,6 +120,10 @@ Verification: Ruff and Pyright clean, Alembic found no schema drift, 209 tests p
 
 Added a repeatable aggregation command and saved report for the two bundled repair fixtures. Both failed before their known repair and passed afterward in the restricted Docker runner. This measures the test infrastructure, not OpenAI planning, autonomous repair, or fine-tuning. See [EVALUATION.md](EVALUATION.md) and [the report](../evaluation/baseline_report.json).
 
+### Continuous integration checkpoint
+
+Added `.github/workflows/ci.yml` for pushes and pull requests to `main`. It installs Python and locked dependencies, starts an ephemeral PostgreSQL 18.7 service, applies migrations, runs Ruff and Pyright, installs Chromium, runs the full browser/Docker/Python suite, and replays the controlled evaluation baseline. It uses no OpenAI key or production database credentials. The workflow must run on GitHub before its remote result can be claimed; local checks alone do not verify the hosted runner.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

@@ -1,0 +1,74 @@
+name: AetherForge checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_DB: aetherforge_ci
+          POSTGRES_USER: aetherforge_ci
+          POSTGRES_PASSWORD: ci-only-password
+        options: >-
+          --health-cmd "pg_isready -U aetherforge_ci -d aetherforge_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+        ports:
+          - 5432
+    env:
+      POSTGRES_DB: aetherforge_ci
+      POSTGRES_USER: aetherforge_ci
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
+      AETHERFORGE_DOCKER_CASE: "1"
+      AETHERFORGE_BROWSER_TESTS: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --locked --dev
+
+      - name: Install Chromium and system dependencies
+        run: uv run python -m playwright install --with-deps chromium
+
+      - name: Pull pinned test runner image
+        run: docker pull python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+
+      - name: Apply and check database migrations
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+
+      - name: Lint and format check
+        run: |
+          uv run ruff check apps/api/src packages/aetherforge_core/src evaluation tests
+          uv run ruff format --check apps/api/src packages/aetherforge_core/src evaluation tests
+
+      - name: Type check
+        run: uv run pyright apps/api/src packages/aetherforge_core/src evaluation tests
+
+      - name: Run full suite
+        run: uv run pytest -q
+
+      - name: Replay controlled evaluation
+        run: uv run python evaluation/run_baseline.py
