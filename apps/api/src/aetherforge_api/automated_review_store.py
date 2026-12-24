@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from aetherforge_api.automated_reviewer import ReviewAssessment
-from aetherforge_api.models import AutomatedReviewRecord, RunRecord
+from aetherforge_api.models import AutomatedReviewRecord, PatchProposalRecord, RunRecord
 from aetherforge_api.run_store import append_run_event
 
 
@@ -19,6 +19,17 @@ def save_automated_review(
     reviewer_model: str,
     assessment: ReviewAssessment,
 ) -> AutomatedReviewRecord:
+    proposal = session.scalar(
+        select(PatchProposalRecord.id)
+        .join(RunRecord, PatchProposalRecord.run_id == RunRecord.id)
+        .where(
+            PatchProposalRecord.id == proposal_id,
+            PatchProposalRecord.run_id == run_id,
+            RunRecord.owner_id == owner_id,
+        )
+    )
+    if proposal is None:
+        raise ValueError("Review proposal must belong to the owned run.")
     row = AutomatedReviewRecord(
         run_id=run_id,
         proposal_id=proposal_id,

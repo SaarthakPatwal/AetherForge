@@ -124,6 +124,10 @@ Added a repeatable aggregation command and saved report for the two bundled repa
 
 Added `.github/workflows/ci.yml` for pushes and pull requests to `main`. It installs Python and locked dependencies, starts an ephemeral PostgreSQL 18.7 service, applies migrations, runs Ruff and Pyright, installs Chromium, runs the full browser/Docker/Python suite, and replays the controlled evaluation baseline. It uses no OpenAI key or production database credentials. The workflow must run on GitHub before its remote result can be claimed; local checks alone do not verify the hosted runner.
 
+### Automated review integrity checkpoint
+
+The review store now checks that a proposal belongs to the run and owner before saving a finding. Migration `c73c62db478a` adds a composite foreign key so PostgreSQL also rejects cross-run review links. Tests cover a mismatched run and a fixed reviewer that flags contradictory evidence or an unexpected formula. The full local suite passed 213 tests with Docker and browser checks enabled; Ruff, Pyright, and Alembic schema checks were clean.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

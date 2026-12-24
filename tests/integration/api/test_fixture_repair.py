@@ -7,9 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from aetherforge_api.automated_review_store import save_automated_review
+from aetherforge_api.automated_reviewer import ReviewAssessment
 from aetherforge_api.repository_inspection import RepositoryFile, RepositorySnapshot
 from aetherforge_api.repository_seeding import seed_demo_repositories
 from aetherforge_api.schemas.test_execution import TestExecutionResponse
@@ -97,6 +99,15 @@ def test_stored_proposal_repairs_fixture(
         assert review["proposal_id"] == proposal["id"]
         assert review["verdict"] == "pass"
         assert review["reviewer_model"] == "fixed-policy-v1"
+        with pytest.raises(ValueError, match="must belong to the owned run"):
+            save_automated_review(
+                db_session,
+                owner_id=owner,
+                run_id=uuid4(),
+                proposal_id=UUID(proposal["id"]),
+                reviewer_model="fixed-policy-v1",
+                assessment=ReviewAssessment(verdict="pass", summary="Valid checks."),
+            )
         test_evidence = api_client.get(url + "/tests")
         assert test_evidence.status_code == 200
         evidence = [

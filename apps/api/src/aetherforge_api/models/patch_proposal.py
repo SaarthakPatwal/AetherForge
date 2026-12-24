@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
 )
@@ -23,6 +24,7 @@ class PatchProposalRecord(Base):
 
     __tablename__ = "patch_proposals"
     __table_args__ = (
+        UniqueConstraint("id", "run_id", name="uq_patch_proposals_id_run"),
         ForeignKeyConstraint(
             ["task_id", "run_id"],
             ["tasks.id", "tasks.run_id"],
