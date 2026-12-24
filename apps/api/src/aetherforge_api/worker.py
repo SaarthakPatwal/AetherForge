@@ -26,7 +26,7 @@ from aetherforge_api.repository_inspection import (
     build_evidence_drafts,
 )
 from aetherforge_api.run_store import claim_next_queued_run
-from aetherforge_api.runtime_limits import expire_worker_run
+from aetherforge_api.runtime_limits import expire_worker_run, recover_overdue_worker_run
 from aetherforge_api.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -54,6 +54,9 @@ class RunWorker:
 
     def run_once(self) -> bool:
         """Process one queued run; return false when the queue is empty."""
+        with self._session_factory.begin() as session:
+            if recover_overdue_worker_run(session, owner_id=self._owner_id):
+                return True
         with self._session_factory.begin() as session:
             run = claim_next_queued_run(session, owner_id=self._owner_id)
             if run is None:

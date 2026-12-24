@@ -1,6 +1,6 @@
 """Transaction-neutral persistence operations for repair runs and events."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from aetherforge_core.domain.objective import Objective
@@ -90,6 +90,7 @@ def claim_next_queued_run(
         return None
 
     run.status = "planning"
+    run.worker_deadline_at = datetime.now(UTC) + timedelta(seconds=run.max_duration_seconds)
     session.flush()
     event = append_run_event(
         session,

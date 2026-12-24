@@ -1,5 +1,6 @@
 """PostgreSQL integration tests for run planning and agent selection."""
 
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from aetherforge_api.models import (
@@ -20,6 +21,7 @@ from aetherforge_api.repository_inspection import (
 )
 from aetherforge_api.repository_seeding import seed_demo_repositories
 from aetherforge_api.run_store import claim_next_queued_run, create_run
+from aetherforge_api.runtime_limits import recover_overdue_worker_run
 from aetherforge_api.seed_agents import seed_demo_agents
 from aetherforge_api.settings import AllowedGitHubRepository, settings
 from aetherforge_api.worker import RunWorker
@@ -141,6 +143,74 @@ def test_planning_persists_tasks_dependencies_and_capability_assignments(
     assert events[-1].event_type == "task.completed"
     assert worker.run_once() is False
     assert db_session.in_transaction()
+
+
+def test_restart_recovery_expires_only_overdue_active_run(db_session: Session) -> None:
+    owner_id, expired = create_queued_run(db_session)
+    _, future = create_queued_run(db_session)
+    assert claim_next_queued_run(db_session, owner_id=owner_id) is not None
+    assert claim_next_queued_run(db_session, owner_id=future.owner_id) is not None
+    assert expired.worker_deadline_at is not None
+    assert future.worker_deadline_at is not None
+    expired.worker_deadline_at = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.flush()
+
+    assert recover_overdue_worker_run(db_session, now=datetime.now(UTC))
+    assert expired.status == "failed"
+    assert expired.ended_at is not None
+    assert future.status == "planning"
+    assert not recover_overdue_worker_run(db_session, now=datetime.now(UTC))
+    events = db_session.scalars(
+        select(RunEventRecord)
+        .where(RunEventRecord.run_id == expired.id)
+        .order_by(RunEventRecord.sequence)
+    ).all()
+    assert [event.event_type for event in events] == [
+        "run.queued",
+        "run.planning_started",
+        "run.timed_out",
+    ]
+
+
+def test_worker_recovers_overdue_run_before_claiming_new_work(db_session: Session) -> None:
+    owner_id, expired = create_queued_run(db_session)
+    assert claim_next_queued_run(db_session, owner_id=owner_id) is not None
+    expired.worker_deadline_at = datetime.now(UTC) - timedelta(seconds=1)
+    _, queued = create_queued_run(db_session)
+    db_session.flush()
+    worker_sessions = sessionmaker(
+        bind=db_session.connection(),
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = RunWorker(worker_sessions, DeterministicFakePlannerModel())
+    assert worker.run_once()
+    db_session.expire(expired)
+    assert expired.status == "failed"
+    assert queued.status == "queued"
+
+
+def test_recovery_cancels_unfinished_tasks_and_assignments(db_session: Session) -> None:
+    owner_id, run = create_queued_run(db_session)
+    seed_demo_agents(db_session)
+    assert claim_next_queued_run(db_session, owner_id=owner_id) is not None
+    plan = DeterministicFakePlannerModel().create_plan(
+        objective_id=run.objective_id, objective=run.objective
+    )
+    result = persist_run_plan(db_session, owner_id=owner_id, run_id=run.id, plan=plan)
+    assert result.status == "executing"
+    run.worker_deadline_at = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.flush()
+
+    assert recover_overdue_worker_run(db_session, owner_id=owner_id)
+    assert run.status == "failed"
+    assert not recover_overdue_worker_run(db_session, owner_id=owner_id)
+    tasks = db_session.scalars(select(TaskRecord).where(TaskRecord.run_id == run.id)).all()
+    assignments = db_session.scalars(
+        select(TaskAssignmentRecord).where(TaskAssignmentRecord.run_id == run.id)
+    ).all()
+    assert tasks and all(task.status == "cancelled" for task in tasks)
+    assert assignments and all(assignment.status == "cancelled" for assignment in assignments)
 
 
 def test_planning_without_a_required_agent_enters_investigation_state(

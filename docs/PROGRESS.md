@@ -110,6 +110,12 @@ The controlled pagination repair now receives a separate assessment before its p
 
 General model-generated patching, robust worker recovery, live OpenAI evaluation, public authentication, and fine-tuning remain open. The project is not complete.
 
+### Worker restart recovery checkpoint
+
+The worker now stores an absolute deadline when it claims a run. On each polling pass it finds one overdue `planning` or `executing` run, marks it failed, cancels unfinished tasks and assignments, and appends the existing timeout event. This prevents newly claimed runs from staying stuck after a worker restart. Migration `d724f0b936ae` adds the indexed deadline column. A recovery pass does not replay a run because a stopped worker may already have performed an external action. Runs claimed before this migration have no deadline and require manual investigation. This does not provide a worker lease or heartbeat, and an active operation is still cooperatively bounded.
+
+Verification: Ruff and Pyright clean, Alembic found no schema drift, 209 tests passed with browser and Docker cases enabled. A live VPS recovery drill remains to be done.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

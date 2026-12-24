@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
@@ -25,6 +26,7 @@ class RunRecord(Base):
 
     __tablename__ = "runs"
     __table_args__ = (
+        Index("ix_runs_worker_deadline", "worker_deadline_at"),
         UniqueConstraint("id", "objective_id", name="uq_runs_id_objective_id"),
         ForeignKeyConstraint(
             ["repository_id", "owner_id"],
@@ -69,3 +71,4 @@ class RunRecord(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worker_deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
