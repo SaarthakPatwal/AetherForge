@@ -6,7 +6,7 @@ The first release is a human-reviewed repair workflow: submit an objective, insp
 
 ## Project status
 
-The repository foundation, API, PostgreSQL persistence, agent registry, and deterministic local planning worker are implemented. The worker records a task plan and capability-matched assignments; repository inspection, code changes, sandboxed testing, review UI, and deployment remain future milestones. Current progress is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
+The local API, PostgreSQL persistence, capability registry, worker, read-only repository inspection, controlled repair verification, advisory review, and browser dashboard are implemented. A separate synthetic risk-swarm demo recruits different four-agent teams for two fictional investigations. General repository repair, integration of risk runs into the API, fine-tuning, and live deployment remain unfinished. Current progress is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Documentation
 
@@ -16,6 +16,7 @@ The repository foundation, API, PostgreSQL persistence, agent registry, and dete
 - [Security](docs/SECURITY.md): repository, tool, sandbox, and human-review boundaries.
 - [Deployment](docs/DEPLOYMENT.md): local and hosted deployment shape.
 - [Evaluation](docs/EVALUATION.md): metrics, test evidence, and release gates.
+- [Synthetic risk demo](docs/RISK_DEMO.md): local swarm replay, evidence boundaries, and limits.
 - [Decisions](docs/DECISIONS.md): accepted architecture decisions and deferred choices.
 - [Development plan](docs/DEVELOPMENT_PLAN.md): one-month MVP milestones and acceptance criteria.
 - [Progress](docs/PROGRESS.md): completed work, current status, and next step.
@@ -25,7 +26,7 @@ The repository foundation, API, PostgreSQL persistence, agent registry, and dete
 - Python 3.14, `uv`, FastAPI, and Pydantic.
 - PostgreSQL, SQLAlchemy 2.x, Alembic, and Psycopg.
 - LangGraph is planned for bounded stateful orchestration; the current local planning flow uses a small Python worker and PostgreSQL row locking.
-- Next.js, TypeScript, Tailwind CSS, and React Flow for the dashboard.
+- A dependency-free HTML/JavaScript dashboard; Next.js, TypeScript, Tailwind CSS, and React Flow remain planned options for a richer interface.
 - Server-Sent Events for initial live progress updates.
 - Docker for local services and isolated test execution.
 - Ruff, Pyright, and pytest for code quality and testing.
@@ -54,7 +55,7 @@ AetherForge/
 └── README.md
 ```
 
-Fine-tuning and enterprise-risk demonstration work are later phases, after the repair workflow has a measured baseline.
+Fine-tuning and a fully integrated enterprise-risk workflow remain later phases. The current synthetic risk demo is a separate, deterministic prototype.
 
 ## Development principles
 

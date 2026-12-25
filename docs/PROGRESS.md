@@ -132,6 +132,10 @@ The review store now checks that a proposal belongs to the run and owner before 
 
 Added a shared check that all prerequisite tasks are completed before starting repository inspection or accepting a repair proposal. The controlled automated reviewer now completes its assigned review task and assignment when its finding is stored. Tests cover blocked inspection, blocked patch submission, and review task completion. Ruff, Pyright, Alembic schema check, and the full Docker/browser suite passed (214 tests). This enforces ordering for the implemented paths; a general agent scheduler and arbitrary repository execution are still open work.
 
+### Synthetic risk swarm prototype
+
+Added a versioned, fictional incident and policy dataset, a capability-discovered local four-agent swarm for each, typed result exchange, approved-evidence citation checks, contradiction and gap reporting, a human-review boundary, and explicit swarm dissolution on a recorded decision. Missing agents, missing essential evidence, unauthorized citations, and agent failures stop the investigation. The CLI saves `evaluation/risk_demo_report.json`; it makes no model calls and is not integrated into the API or dashboard. Ruff, Pyright, Alembic schema checks, and the Docker/browser-enabled suite passed (219 tests). See [RISK_DEMO.md](RISK_DEMO.md). Fine-tuning and a generalized adaptive swarm are still open.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

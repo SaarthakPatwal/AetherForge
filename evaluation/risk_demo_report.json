@@ -1,0 +1,139 @@
+{
+  "scope": "synthetic_local_risk_demo",
+  "model_calls": 0,
+  "integrated_with_api": false,
+  "reports": [
+    {
+      "case_id": "synthetic-incident-001",
+      "signal": "Repeated overnight batch failures in the fictional North region",
+      "status": "awaiting_review",
+      "recruited_agents": [
+        "Evidence retrieval",
+        "Incident analyst",
+        "Risk analyst",
+        "Evidence challenger"
+      ],
+      "findings": [
+        {
+          "capability": "risk.evidence",
+          "summary": "Retrieved 3 approved synthetic evidence items.",
+          "evidence_ids": [
+            "inc-event-1",
+            "inc-control-1",
+            "inc-challenge-1"
+          ]
+        },
+        {
+          "capability": "risk.incident",
+          "summary": "Incident and control records indicate a bounded operational risk signal.",
+          "evidence_ids": [
+            "inc-event-1",
+            "inc-control-1"
+          ]
+        },
+        {
+          "capability": "risk.analyze",
+          "summary": "Provisional incident risk for human review: Repeated overnight batch failures in the fictional North region. Approved basis: Synthetic monitor recorded three failed batches in North region.; Synthetic retry control succeeded on the fourth attempt.",
+          "evidence_ids": [
+            "inc-event-1",
+            "inc-control-1",
+            "inc-challenge-1"
+          ]
+        },
+        {
+          "capability": "risk.challenge",
+          "summary": "Counterevidence limits the scope of the provisional insight.",
+          "evidence_ids": [
+            "inc-challenge-1"
+          ]
+        }
+      ],
+      "contradictions": [
+        "Synthetic South region logs show no matching failure; enterprise-wide impact is unsupported."
+      ],
+      "unresolved_questions": [
+        "What additional approved evidence would confirm the full scope?"
+      ],
+      "confidence": "limited",
+      "audit": [
+        "Recruited Evidence retrieval for risk.evidence.",
+        "Recruited Incident analyst for risk.incident.",
+        "Recruited Risk analyst for risk.analyze.",
+        "Recruited Evidence challenger for risk.challenge.",
+        "Authorized 3 of 4 synthetic evidence items.",
+        "Evidence retrieval submitted a finding with 3 citations.",
+        "Incident analyst submitted a finding with 2 citations.",
+        "Risk analyst submitted a finding with 3 citations.",
+        "Evidence challenger submitted a finding with 1 citations.",
+        "Provisional insight sent to human review."
+      ],
+      "dissolved": false
+    },
+    {
+      "case_id": "synthetic-policy-001",
+      "signal": "A fictional access review appears overdue",
+      "status": "awaiting_review",
+      "recruited_agents": [
+        "Evidence retrieval",
+        "Policy analyst",
+        "Risk analyst",
+        "Evidence challenger"
+      ],
+      "findings": [
+        {
+          "capability": "risk.evidence",
+          "summary": "Retrieved 3 approved synthetic evidence items.",
+          "evidence_ids": [
+            "pol-policy-1",
+            "pol-event-1",
+            "pol-challenge-1"
+          ]
+        },
+        {
+          "capability": "risk.policy",
+          "summary": "The observed event should be compared with the documented policy.",
+          "evidence_ids": [
+            "pol-policy-1",
+            "pol-event-1"
+          ]
+        },
+        {
+          "capability": "risk.analyze",
+          "summary": "Provisional policy risk for human review: A fictional access review appears overdue. Approved basis: Synthetic policy calls for a quarterly access review.; Synthetic review tracker lists one team as overdue.",
+          "evidence_ids": [
+            "pol-policy-1",
+            "pol-event-1",
+            "pol-challenge-1"
+          ]
+        },
+        {
+          "capability": "risk.challenge",
+          "summary": "Counterevidence limits the scope of the provisional insight.",
+          "evidence_ids": [
+            "pol-challenge-1"
+          ]
+        }
+      ],
+      "contradictions": [
+        "Synthetic tracker shows other teams completed reviews; the gap is limited to one team."
+      ],
+      "unresolved_questions": [
+        "What additional approved evidence would confirm the full scope?"
+      ],
+      "confidence": "limited",
+      "audit": [
+        "Recruited Evidence retrieval for risk.evidence.",
+        "Recruited Policy analyst for risk.policy.",
+        "Recruited Risk analyst for risk.analyze.",
+        "Recruited Evidence challenger for risk.challenge.",
+        "Authorized 3 of 3 synthetic evidence items.",
+        "Evidence retrieval submitted a finding with 3 citations.",
+        "Policy analyst submitted a finding with 2 citations.",
+        "Risk analyst submitted a finding with 3 citations.",
+        "Evidence challenger submitted a finding with 1 citations.",
+        "Provisional insight sent to human review."
+      ],
+      "dissolved": false
+    }
+  ]
+}

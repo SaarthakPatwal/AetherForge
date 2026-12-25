@@ -1,0 +1,23 @@
+[
+  {
+    "id": "synthetic-incident-001",
+    "scenario": "incident",
+    "signal": "Repeated overnight batch failures in the fictional North region",
+    "evidence": [
+      {"id": "inc-event-1", "kind": "event", "statement": "Synthetic monitor recorded three failed batches in North region."},
+      {"id": "inc-control-1", "kind": "control", "statement": "Synthetic retry control succeeded on the fourth attempt."},
+      {"id": "inc-challenge-1", "kind": "challenge", "statement": "Synthetic South region logs show no matching failure; enterprise-wide impact is unsupported."},
+      {"id": "inc-unapproved-1", "kind": "event", "statement": "Unreviewed note alleges a wider outage.", "approved": false}
+    ]
+  },
+  {
+    "id": "synthetic-policy-001",
+    "scenario": "policy",
+    "signal": "A fictional access review appears overdue",
+    "evidence": [
+      {"id": "pol-policy-1", "kind": "policy", "statement": "Synthetic policy calls for a quarterly access review."},
+      {"id": "pol-event-1", "kind": "event", "statement": "Synthetic review tracker lists one team as overdue."},
+      {"id": "pol-challenge-1", "kind": "challenge", "statement": "Synthetic tracker shows other teams completed reviews; the gap is limited to one team."}
+    ]
+  }
+]

@@ -1,0 +1,14 @@
+# Synthetic risk swarm demo
+
+This local, deterministic demonstration uses two fictional investigations in `evaluation/risk_cases.json`: an incident signal and a policy signal. Each recruits four executable agents by capability from a five-agent registry. The teams differ by specialist (`risk.incident` or `risk.policy`). The coordinator passes typed findings between agents, checks that citations refer only to approved synthetic evidence, records a bounded audit, and returns a provisional report with contradictions, evidence gaps, and a human-review state.
+
+Run from the repository root in PowerShell:
+
+```powershell
+$env:PYTHONPATH = "packages/aetherforge_core/src"
+uv run python evaluation/run_risk_demo.py --output evaluation/risk_demo_report.json
+```
+
+The current report contains two cases, each with four recruited agents and status `awaiting_review`. The unapproved item in the incident case is excluded. Missing capabilities, essential evidence, or authorized citations lead to `needs_investigation`; tests cover these paths. `record_human_decision` finalizes and dissolves a temporary swarm without external writes.
+
+**Limits:** This is a separate local prototype. It uses deterministic rules, makes zero model calls, and is not connected to the FastAPI run store or dashboard. It does not yet demonstrate autonomous recruitment from changing evidence, agent replacement, the supplied hackathon dataset, fine-tuning, or a production risk decision. The report is synthetic and must not be interpreted as real enterprise risk advice.

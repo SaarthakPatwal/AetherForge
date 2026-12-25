@@ -72,3 +72,8 @@ jobs:
 
       - name: Replay controlled evaluation
         run: uv run python evaluation/run_baseline.py
+
+      - name: Replay synthetic risk swarm
+        env:
+          PYTHONPATH: packages/aetherforge_core/src
+        run: uv run python evaluation/run_risk_demo.py
