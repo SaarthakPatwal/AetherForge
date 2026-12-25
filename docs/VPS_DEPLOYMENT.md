@@ -50,6 +50,8 @@ An isolated Compose project with dummy secrets built the API and runner images, 
 
 ## Known limits
 
+The fixed runner now compares both the request and its bundled source file with a pinned hash. A changed fixture or a request containing a command is rejected. The full local suite passed (220 tests).
+
 No live OpenAI request was made because no usable API key is configured in this workspace. The fixed runner accepts no source code, diff, or command from clients; it checks a known fixture hash and runs one bundled task. It is not a general sandbox for arbitrary repositories. The controlled case now records a separate local policy review. The VPS stack leaves OpenAI review disabled because it would send repository-derived diffs and test output to the provider. The worker recovers overdue active runs after restart, but lacks a heartbeat and live VPS recovery drill. General model-generated repair, public user authentication, backup/restore drills, and fine-tuning remain future work. This private demo stack is a deployment foundation, not a complete production release.
 
 The hosted test record currently identifies the pinned Python **base** image used to build the runner. It does not identify an immutable digest of the complete derived runner image. Record and pin the complete runner artifact before treating hosted evidence as reproducible release evidence.

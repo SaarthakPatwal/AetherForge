@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "evaluation/pagination_repair/pages.py"
+EXPECTED_SOURCE_HASH = "72c8862250d7594c531bdba3ae9148216b7db9f7fd6aa8f5a618eaea3e86bd6e"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -27,8 +28,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 1 <= size <= 256:
                 raise ValueError("Invalid request length.")
             request = json.loads(self.rfile.read(size))
-            expected_hash = hashlib.sha256(TARGET.read_bytes()).hexdigest()
-            if request != {"source_hash": expected_hash}:
+            actual_hash = hashlib.sha256(TARGET.read_bytes()).hexdigest()
+            if actual_hash != EXPECTED_SOURCE_HASH or request != {
+                "source_hash": EXPECTED_SOURCE_HASH
+            }:
                 raise ValueError("Inspected source did not match the fixed fixture.")
         except ValueError, OSError, json.JSONDecodeError:
             self.respond(400, {"error": "Invalid fixed-fixture request."})
