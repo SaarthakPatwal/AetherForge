@@ -27,6 +27,11 @@ app.mount(
     StaticFiles(directory=Path(__file__).parent / "dashboard", html=True),
     name="dashboard",
 )
+app.mount(
+    "/risk-demo",
+    StaticFiles(directory=Path(__file__).parent / "risk_dashboard", html=True),
+    name="risk-demo",
+)
 app.include_router(agents_router, prefix="/api/v1")
 app.include_router(automated_reviews_router, prefix="/api/v1")
 app.include_router(evidence_router, prefix="/api/v1")

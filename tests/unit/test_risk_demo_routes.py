@@ -46,3 +46,13 @@ def test_risk_catalog_rejects_duplicate_case_ids(tmp_path: Path) -> None:
     path.write_text(json.dumps([case, case]), encoding="utf-8")
     with pytest.raises(ValueError, match="unique"):
         load_cases(path)
+
+
+def test_risk_demo_page_and_assets_are_served_without_database() -> None:
+    with TestClient(app) as client:
+        page = client.get("/risk-demo/")
+        assert page.status_code == 200
+        assert "Content-Security-Policy" in page.text
+        assert "synthetic" in page.text.casefold()
+        assert client.get("/risk-demo/app.js").status_code == 200
+        assert client.get("/risk-demo/style.css").status_code == 200
