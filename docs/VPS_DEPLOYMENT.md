@@ -2,6 +2,27 @@
 
 **Status:** The Compose stack, including the controlled runner, was built and smoke-tested locally as a separate project with disposable credentials. It has not been installed on an actual VPS. It remains a private demo deployment until authentication, TLS, generalized repair, and recovery controls are complete.
 
+## Optional public single-user edge
+
+`compose.public.yaml` adds a Caddy HTTPS reverse proxy in front of the API. It removes the API's loopback host port in the merged Compose configuration, so the edge is the only host ingress. Caddy requires Basic authentication for every path, including the dashboards and API, and removes the browser's `Authorization` header before proxying. It persists certificate data in a named volume. This is a **single trusted user** gate; it is not application-native multi-user identity or authorization.
+
+On a VPS with a domain pointed at it and ports 80/443 open, set `AETHERFORGE_PUBLIC_DOMAIN` and `AETHERFORGE_EDGE_AUTH_FILE=./secrets/edge_auth.caddy` in the ignored `.env.vps`. Create the private auth snippet from `infra/edge/auth.example.caddy`. Generate a password hash interactively, without putting the plaintext password in a command argument or Git history:
+
+```bash
+docker run --rm -it caddy:2.10.2-alpine caddy hash-password --algorithm argon2id
+```
+
+Enter the password at the hidden prompt, copy the resulting hash into the snippet after a chosen username, and restrict the file to the deployment account (`chmod 600`). Start and inspect the merged profile:
+
+```bash
+docker compose --env-file .env.vps -f compose.vps.yaml -f compose.public.yaml config --quiet
+docker compose --env-file .env.vps -f compose.vps.yaml -f compose.public.yaml up -d --build --wait
+```
+
+Open `https://your-domain/risk-demo/` and authenticate in the browser. Caddy can obtain and renew a public certificate when DNS and port access are correctly configured. Keep the OpenAI key and database password in the existing mounted secret files. The app still uses one configured demo owner; do not offer self-service sign-up or multi-tenant access with this profile.
+
+The edge was tested locally with dummy credentials and a local TLS certificate: anonymous and wrong credentials returned 401, correct credentials returned 200, and the upstream received no Basic Authorization header. The merged Compose configuration showed no direct API host port. This does not verify a public certificate, firewall, VPS recovery, backups, or live OpenAI requests.
+
 ## Components and boundaries
 
 | Component | Role | Network and access |
@@ -56,4 +77,4 @@ No live OpenAI request was made because no usable API key is configured in this 
 
 The hosted test record currently identifies the pinned Python **base** image used to build the runner. It does not identify an immutable digest of the complete derived runner image. Record and pin the complete runner artifact before treating hosted evidence as reproducible release evidence.
 
-References: [Docker Compose production guidance](https://docs.docker.com/compose/how-tos/production/), [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/), and [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/).
+References: [Docker Compose production guidance](https://docs.docker.com/compose/how-tos/production/), [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/), [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/), [Caddy Basic authentication](https://caddyserver.com/docs/caddyfile/directives/basic_auth), and [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https).

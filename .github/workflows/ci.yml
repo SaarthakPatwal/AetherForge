@@ -61,11 +61,11 @@ jobs:
 
       - name: Lint and format check
         run: |
-          uv run ruff check apps/api/src packages/aetherforge_core/src evaluation training tests
-          uv run ruff format --check apps/api/src packages/aetherforge_core/src evaluation training tests
+          uv run ruff check apps/api/src packages/aetherforge_core/src evaluation infra/edge/smoke_auth.py training tests
+          uv run ruff format --check apps/api/src packages/aetherforge_core/src evaluation infra/edge/smoke_auth.py training tests
 
       - name: Type check
-        run: uv run pyright apps/api/src packages/aetherforge_core/src evaluation training/prepare.py training/benchmark.py tests
+        run: uv run pyright apps/api/src packages/aetherforge_core/src evaluation infra/edge/smoke_auth.py training/prepare.py training/benchmark.py tests
 
       - name: Verify generated training data
         env:
@@ -92,3 +92,13 @@ jobs:
         env:
           PYTHONPATH: packages/aetherforge_core/src
         run: uv run python evaluation/run_risk_demo.py
+
+      - name: Verify public edge authentication with dummy credentials
+        env:
+          AETHERFORGE_PUBLIC_DOMAIN: demo.example.invalid
+          AETHERFORGE_EDGE_AUTH_FILE: infra/edge/auth.example.caddy
+          AETHERFORGE_PLANNER_MODEL: ci-placeholder
+        run: |
+          docker compose -f compose.vps.yaml -f compose.public.yaml config --quiet
+          docker pull caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+          uv run python infra/edge/smoke_auth.py

@@ -1,0 +1,15 @@
+{$AETHERFORGE_PUBLIC_DOMAIN} {
+	import /run/secrets/edge_auth
+
+	header {
+		Cache-Control "no-store"
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+	}
+
+	reverse_proxy api:8000 {
+		header_up -Authorization
+		header_up -Proxy-Authorization
+	}
+}

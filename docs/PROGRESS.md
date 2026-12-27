@@ -148,6 +148,10 @@ Generated 48 project-authored fictional routing examples with whole case familie
 
 Added `/risk-demo/`, a read-only page that loads the versioned synthetic investigations from the API and shows temporary agent recruitment, cited findings, contradictions, gaps, and audit events. It links from the local repair dashboard. Desktop and mobile Chromium checks passed against actual risk API responses. Ruff, Pyright, the full suite (230 tests), the API image build, and an in-image asset/case smoke test passed. It does not persist human decisions or turn these reports into general worker runs.
 
+### Single-user public edge preparation
+
+Added an optional Caddy/Compose profile that removes the API host port, authenticates every public request over HTTPS, and strips Basic credentials before proxying. The edge is configured through a private auth snippet and a domain name; no credentials are committed. A disposable local TLS smoke test passed anonymous/wrong 401, correct 200, and upstream credential stripping. Compose configuration validation passed. No VPS, public domain certificate, live OpenAI request, backup/recovery drill, or app-native multi-user authentication has been verified.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

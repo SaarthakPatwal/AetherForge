@@ -1,0 +1,4 @@
+# Copy to an ignored private file and replace the username and hash.
+basic_auth {
+    operator REPLACE_WITH_CADDY_PASSWORD_HASH
+}
