@@ -12,6 +12,7 @@ RUN uv sync --frozen --no-dev --no-install-project && rm -rf /tmp/uv-cache
 COPY apps/api ./apps/api
 COPY packages/aetherforge_core ./packages/aetherforge_core
 COPY evaluation/pagination_repair/pages.py ./evaluation/pagination_repair/pages.py
+COPY evaluation/risk_cases.json ./evaluation/risk_cases.json
 COPY alembic.ini ./alembic.ini
 RUN useradd --uid 10001 --create-home aetherforge
 USER 10001:10001

@@ -136,6 +136,10 @@ Added a shared check that all prerequisite tasks are completed before starting r
 
 Added a versioned, fictional incident and policy dataset, a capability-discovered local four-agent swarm for each, typed result exchange, approved-evidence citation checks, contradiction and gap reporting, a human-review boundary, and explicit swarm dissolution on a recorded decision. Missing agents, missing essential evidence, unauthorized citations, and agent failures stop the investigation. The CLI saves `evaluation/risk_demo_report.json`; it makes no model calls and is not integrated into the API or dashboard. Ruff, Pyright, Alembic schema checks, and the Docker/browser-enabled suite passed (219 tests). See [RISK_DEMO.md](RISK_DEMO.md). Fine-tuning and a generalized adaptive swarm are still open.
 
+### Synthetic risk API checkpoint
+
+Extracted a shared strict case loader and exposed the two bundled risk cases through read-only API routes. The API and CLI use the same source data and investigation code. Tests verify distinct teams, excluded unapproved evidence, unknown-case responses, and duplicate-case rejection. Ruff, Pyright, the full Docker/browser suite (222 tests), the API image build, and a packaged-case smoke test passed locally. No risk run or human decision is persisted; these routes do not replace the authenticated repair workflow.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

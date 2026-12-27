@@ -16,6 +16,7 @@ from aetherforge_api.api.routes.health import router as health_router
 from aetherforge_api.api.routes.patch_proposals import router as patch_proposals_router
 from aetherforge_api.api.routes.repositories import router as repositories_router
 from aetherforge_api.api.routes.review import router as review_router
+from aetherforge_api.api.routes.risk_demo import router as risk_demo_router
 from aetherforge_api.api.routes.runs import router as runs_router
 from aetherforge_api.api.routes.tasks import router as tasks_router
 from aetherforge_api.api.routes.test_executions import router as tests_router
@@ -37,6 +38,7 @@ app.include_router(tests_router, prefix="/api/v1")
 app.include_router(health_router)
 app.include_router(patch_proposals_router, prefix="/api/v1")
 app.include_router(review_router, prefix="/api/v1")
+app.include_router(risk_demo_router, prefix="/api/v1")
 
 
 @app.exception_handler(HTTPException)

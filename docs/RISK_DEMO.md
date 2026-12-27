@@ -11,4 +11,6 @@ uv run python evaluation/run_risk_demo.py --output evaluation/risk_demo_report.j
 
 The current report contains two cases, each with four recruited agents and status `awaiting_review`. The unapproved item in the incident case is excluded. Missing capabilities, essential evidence, or authorized citations lead to `needs_investigation`; tests cover these paths. `record_human_decision` finalizes and dissolves a temporary swarm without external writes.
 
+The same bundled cases are also available through read-only FastAPI routes: `GET /api/v1/risk-demo/cases` lists them, and `GET /api/v1/risk-demo/cases/{case_id}/report` runs a fresh investigation. These routes need no database and accept no user-supplied evidence. The API image includes the versioned dataset; its build and packaged-case smoke test passed locally. They are for a local synthetic demonstration; they do not store reports or decisions.
+
 **Limits:** This is a separate local prototype. It uses deterministic rules, makes zero model calls, and is not connected to the FastAPI run store or dashboard. It does not yet demonstrate autonomous recruitment from changing evidence, agent replacement, the supplied hackathon dataset, fine-tuning, or a production risk decision. The report is synthetic and must not be interpreted as real enterprise risk advice.
