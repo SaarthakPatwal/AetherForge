@@ -152,6 +152,10 @@ Added `/risk-demo/`, a read-only page that loads the versioned synthetic investi
 
 Added an optional Caddy/Compose profile that removes the API host port, authenticates every public request over HTTPS, and strips Basic credentials before proxying. The edge is configured through a private auth snippet and a domain name; no credentials are committed. A disposable local TLS smoke test passed anonymous/wrong 401, correct 200, and upstream credential stripping. Compose configuration validation passed. No VPS, public domain certificate, live OpenAI request, backup/recovery drill, or app-native multi-user authentication has been verified.
 
+### Bounded risk-agent failover
+
+The synthetic risk registry now offers ordered backup specialists. If an agent raises during execution, the swarm tries one backup for that capability, records the substitution, and continues only if the backup produces an authorized finding. Invalid capabilities or unauthorized citations stop the run immediately; a failed backup also stops for investigation. Tests cover recovery, exhausted failover, and the hard evidence boundary. This local demonstration still does not provide general worker scheduling, persistent risk runs, or arbitrary agent execution.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

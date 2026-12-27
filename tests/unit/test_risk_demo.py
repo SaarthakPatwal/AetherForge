@@ -1,5 +1,8 @@
 """Dynamic synthetic swarm selection, evidence limits, and human decision tests."""
 
+from dataclasses import replace
+from uuid import UUID
+
 from aetherforge_core.risk_demo import (
     AgentFinding,
     EvidenceAgent,
@@ -80,6 +83,50 @@ class FailingEvidenceAgent:
     ) -> AgentFinding:
         del case, evidence, prior
         raise OSError("Untrusted tool detail must not appear in a report.")
+
+
+class BackupEvidenceAgent(EvidenceAgent):
+    card = replace(EvidenceAgent.card, id=UUID(int=1), name="Backup evidence retrieval")
+
+
+class PrimaryFailingEvidenceAgent(FailingEvidenceAgent):
+    card = replace(EvidenceAgent.card, id=UUID(int=2), name="A failing evidence agent")
+
+
+class FailingBackupEvidenceAgent(FailingEvidenceAgent):
+    card = BackupEvidenceAgent.card
+
+
+class PrimaryRogueEvidenceAgent(RogueEvidenceAgent):
+    card = replace(EvidenceAgent.card, id=UUID(int=3), name="A rogue evidence agent")
+
+
+def test_failed_specialist_recruits_one_backup_and_continues() -> None:
+    agents = (PrimaryFailingEvidenceAgent(), BackupEvidenceAgent()) + default_registry().agents[1:]
+    report = investigate(case("incident"), RiskRegistry(agents))
+    assert report.status == "awaiting_review"
+    assert report.recruited_agents[0] == "Backup evidence retrieval"
+    assert len(report.findings) == 4
+    assert any("recruited backup" in event for event in report.audit)
+    assert "Untrusted tool detail" not in str(report)
+
+
+def test_failed_backup_stops_after_one_retry() -> None:
+    agents = (PrimaryFailingEvidenceAgent(), FailingBackupEvidenceAgent()) + (
+        default_registry().agents[1:]
+    )
+    report = investigate(case("incident"), RiskRegistry(agents))
+    assert report.status == "needs_investigation"
+    assert report.dissolved is True
+    assert report.findings == ()
+    assert "Untrusted tool detail" not in str(report)
+
+
+def test_unauthorized_citation_does_not_trigger_backup() -> None:
+    agents = (PrimaryRogueEvidenceAgent(), BackupEvidenceAgent()) + default_registry().agents[1:]
+    report = investigate(case("incident"), RiskRegistry(agents))
+    assert report.status == "needs_investigation"
+    assert not any("recruited backup" in event for event in report.audit)
 
 
 def test_unauthorized_agent_citation_stops_execution() -> None:

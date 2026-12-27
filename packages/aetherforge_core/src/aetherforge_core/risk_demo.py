@@ -170,16 +170,22 @@ class RiskRegistry:
     def __init__(self, agents: tuple[RiskAgent, ...]) -> None:
         self.agents = agents
 
-    def select(self, capability: str) -> RiskAgent | None:
-        eligible = sorted(
-            (
-                agent
-                for agent in self.agents
-                if agent.available and capability in agent.card.capabilities
-            ),
-            key=lambda agent: (agent.card.name, str(agent.card.id)),
+    def candidates(self, capability: str) -> tuple[RiskAgent, ...]:
+        """Return available specialists in stable order for bounded failover."""
+        return tuple(
+            sorted(
+                (
+                    agent
+                    for agent in self.agents
+                    if agent.available and capability in agent.card.capabilities
+                ),
+                key=lambda agent: (agent.card.name, str(agent.card.id)),
+            )
         )
-        return eligible[0] if eligible else None
+
+    def select(self, capability: str) -> RiskAgent | None:
+        candidates = self.candidates(capability)
+        return candidates[0] if candidates else None
 
 
 def default_registry() -> RiskRegistry:
@@ -237,13 +243,29 @@ def investigate(case: RiskCase, registry: RiskRegistry) -> RiskReport:
         )
     findings: list[AgentFinding] = []
     allowed_ids = {item.id for item in approved}
+    recruited_names = [agent.card.name for agent in selected if agent is not None]
     try:
-        for agent in selected:
+        for index, (capability, agent) in enumerate(zip(capabilities, selected)):
             if agent is None:
                 raise RuntimeError("A selected agent disappeared.")
-            finding = agent.execute(case, approved, tuple(findings))
+            try:
+                finding = agent.execute(case, approved, tuple(findings))
+            except Exception:
+                # Retry only execution failures. Invalid citations are a hard stop.
+                backups = [
+                    candidate
+                    for candidate in registry.candidates(capability)
+                    if candidate.card.id != agent.card.id
+                ]
+                if not backups:
+                    raise
+                backup = backups[0]
+                audit.append(f"{agent.card.name} failed; recruited backup {backup.card.name}.")
+                recruited_names[index] = backup.card.name
+                agent = backup
+                finding = agent.execute(case, approved, tuple(findings))
             if (
-                finding.capability not in agent.card.capabilities
+                finding.capability != capability
                 or not set(finding.evidence_ids) <= allowed_ids
                 or (finding.capability == "risk.analyze" and not finding.evidence_ids)
             ):
@@ -257,7 +279,7 @@ def investigate(case: RiskCase, registry: RiskRegistry) -> RiskReport:
             case.id,
             case.signal,
             "needs_investigation",
-            tuple(agent.card.name for agent in selected if agent),
+            tuple(recruited_names),
             tuple(findings),
             (),
             ("An agent failed or cited unauthorized evidence.",),
@@ -273,7 +295,7 @@ def investigate(case: RiskCase, registry: RiskRegistry) -> RiskReport:
         case.id,
         case.signal,
         "awaiting_review",
-        tuple(agent.card.name for agent in selected if agent),
+        tuple(recruited_names),
         tuple(findings),
         challenges,
         questions,
