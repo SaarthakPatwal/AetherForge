@@ -25,3 +25,8 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local model checkpoints and generated prediction reports
+training/outputs/
+training/.hf-cache/
+training/.model/

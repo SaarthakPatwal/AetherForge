@@ -6,7 +6,7 @@ The first release is a human-reviewed repair workflow: submit an objective, insp
 
 ## Project status
 
-The local API, PostgreSQL persistence, capability registry, worker, read-only repository inspection, controlled repair verification, advisory review, and browser dashboard are implemented. A separate synthetic risk-swarm demo recruits different four-agent teams for two fictional investigations. General repository repair, integration of risk runs into the API, fine-tuning, and live deployment remain unfinished. Current progress is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
+The local API, PostgreSQL persistence, capability registry, worker, read-only repository inspection, controlled repair verification, advisory review, and browser dashboard are implemented. A synthetic risk demo recruits different four-agent teams and has read-only API routes. A small LoRA adapter was trained and tested for synthetic risk routing; it is not integrated into the runtime. General repository repair, authenticated risk runs, broader fine-tuning, and live deployment remain unfinished. Current progress is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Documentation
 

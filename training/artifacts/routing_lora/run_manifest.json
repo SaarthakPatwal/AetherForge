@@ -1,0 +1,19 @@
+{
+  "scope": "synthetic_risk_routing_lora_proof_of_concept",
+  "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "base_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "train_sha256": "e6e4a0a49a35076671166f0ffd3db4800e7fd43314e8b0fdb1849d2d95b0f8ad",
+  "validation_sha256": "acfe506bd4a8a13fdbf3fa161e9ab6d3fbeb9bcf8a32e3c78601168f53acfcfa",
+  "test_sha256": "77bbd971d5043b383909d47ebf478c5b65941ab4f5a3d460e899d015d8273e59",
+  "steps": 80,
+  "train_loss": 0.26616823150543495,
+  "seconds": 61.6,
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "torch": "2.9.1+cu128",
+  "transformers": "4.57.6",
+  "peft": "0.22.0",
+  "limitations": "Tiny templated synthetic data; held-out model evaluation is required.",
+  "base_weights_sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe",
+  "adapter_weights_sha256": "8246f6a68f06c6fe08c6c1dae4b640409325909c2de1026d119aa6eb8213f5a6",
+  "artifact_notes": "Adapter weights only; obtain the pinned base model separately."
+}

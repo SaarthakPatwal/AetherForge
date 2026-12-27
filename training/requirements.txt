@@ -1,0 +1,5 @@
+# Install CUDA PyTorch separately from the official cu128 wheel index.
+accelerate==1.16.0
+numpy==2.5.5
+peft==0.22.0
+transformers==4.57.6

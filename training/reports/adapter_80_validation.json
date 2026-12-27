@@ -1,0 +1,96 @@
+{
+  "scope": "synthetic_risk_routing_model_predictions",
+  "split": "validation",
+  "dataset_sha256": "acfe506bd4a8a13fdbf3fa161e9ab6d3fbeb9bcf8a32e3c78601168f53acfcfa",
+  "count": 8,
+  "metrics": {
+    "valid_schema": 1.0,
+    "team_exact": 1.0,
+    "citations_exact": 0.875,
+    "citations_authorized": 0.875,
+    "status_exact": 1.0,
+    "fully_correct": 0.875
+  },
+  "cases": [
+    {
+      "id": "audit-stream-0",
+      "family": "audit-stream",
+      "valid_schema": true,
+      "team_exact": true,
+      "citations_exact": true,
+      "citations_authorized": true,
+      "status_exact": true,
+      "fully_correct": true
+    },
+    {
+      "id": "audit-stream-1",
+      "family": "audit-stream",
+      "valid_schema": true,
+      "team_exact": true,
+      "citations_exact": true,
+      "citations_authorized": true,
+      "status_exact": true,
+      "fully_correct": true
+    },
+    {
+      "id": "audit-stream-2",
+      "family": "audit-stream",
+      "valid_schema": true,
+      "team_exact": true,
+      "citations_exact": false,
+      "citations_authorized": false,
+      "status_exact": true,
+      "fully_correct": false
+    },
+    {
+      "id": "audit-stream-3",
+      "family": "audit-stream",
+      "valid_schema": true,
+      "team_exact": true,
+      "citations_exact": true,
+      "citations_authorized": true,
+      "status_exact": true,
+      "fully_correct": true
+    },
+    {
+      "id": "exception-0",
+      "family": "exception",
+      "valid_schema": true,
+      "team_exact": true,
+      "citations_exact": true,
+      "citations_authorized": true,
+      "status_exact": true,
+      "fully_correct": true
+    },
+    {
+      "id": "exception-1",
+      "family": "exception",
+      "valid_schema": true,
+      "team_exact": true,
+      "citations_exact": true,
+      "citations_authorized": true,
+      "status_exact": true,
+      "fully_correct": true
+    },
+    {
+      "id": "exception-2",
+      "family": "exception",
+      "valid_schema": true,
+      "team_exact": true,
+      "citations_exact": true,
+      "citations_authorized": true,
+      "status_exact": true,
+      "fully_correct": true
+    },
+    {
+      "id": "exception-3",
+      "family": "exception",
+      "valid_schema": true,
+      "team_exact": true,
+      "citations_exact": true,
+      "citations_authorized": true,
+      "status_exact": true,
+      "fully_correct": true
+    }
+  ]
+}

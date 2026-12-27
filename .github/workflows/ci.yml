@@ -61,11 +61,26 @@ jobs:
 
       - name: Lint and format check
         run: |
-          uv run ruff check apps/api/src packages/aetherforge_core/src evaluation tests
-          uv run ruff format --check apps/api/src packages/aetherforge_core/src evaluation tests
+          uv run ruff check apps/api/src packages/aetherforge_core/src evaluation training tests
+          uv run ruff format --check apps/api/src packages/aetherforge_core/src evaluation training tests
 
       - name: Type check
-        run: uv run pyright apps/api/src packages/aetherforge_core/src evaluation tests
+        run: uv run pyright apps/api/src packages/aetherforge_core/src evaluation training/prepare.py training/benchmark.py tests
+
+      - name: Verify generated training data
+        env:
+          PYTHONPATH: .:packages/aetherforge_core/src
+        run: |
+          uv run python -m training.prepare --output-dir training/data
+          git diff --exit-code -- training/data
+
+      - name: Verify saved held-out training reports
+        env:
+          PYTHONPATH: .:packages/aetherforge_core/src
+        run: |
+          uv run python -m training.benchmark --split test --predictions training/reports/base_test_predictions.jsonl --output training/reports/base_test.json
+          uv run python -m training.benchmark --split test --predictions training/reports/adapter_test_predictions.jsonl --output training/reports/adapter_test.json
+          git diff --exit-code -- training/reports/base_test.json training/reports/adapter_test.json
 
       - name: Run full suite
         run: uv run pytest -q

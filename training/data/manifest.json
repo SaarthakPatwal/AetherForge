@@ -1,0 +1,37 @@
+{
+  "task": "synthetic_risk_capability_and_evidence_routing",
+  "source": "Project-authored fictional examples; no external data",
+  "limitations": "Small templated proof of concept; not a production risk benchmark",
+  "splits": {
+    "train": {
+      "rows": 32,
+      "families": [
+        "access-review",
+        "approval",
+        "batch-retries",
+        "export-error",
+        "login-burst",
+        "queue-delay",
+        "retention",
+        "vendor-check"
+      ],
+      "sha256": "e6e4a0a49a35076671166f0ffd3db4800e7fd43314e8b0fdb1849d2d95b0f8ad"
+    },
+    "validation": {
+      "rows": 8,
+      "families": [
+        "audit-stream",
+        "exception"
+      ],
+      "sha256": "acfe506bd4a8a13fdbf3fa161e9ab6d3fbeb9bcf8a32e3c78601168f53acfcfa"
+    },
+    "test": {
+      "rows": 8,
+      "families": [
+        "ledger-sync",
+        "training-review"
+      ],
+      "sha256": "77bbd971d5043b383909d47ebf478c5b65941ab4f5a3d460e899d015d8273e59"
+    }
+  }
+}
