@@ -156,6 +156,10 @@ Added an optional Caddy/Compose profile that removes the API host port, authenti
 
 The synthetic risk registry now offers ordered backup specialists. If an agent raises during execution, the swarm tries one backup for that capability, records the substitution, and continues only if the backup produces an authorized finding. Invalid capabilities or unauthorized citations stop the run immediately; a failed backup also stops for investigation. Tests cover recovery, exhausted failover, and the hard evidence boundary. This local demonstration still does not provide general worker scheduling, persistent risk runs, or arbitrary agent execution.
 
+### Public portfolio demo preparation
+
+Added a separate read-only FastAPI entry point, a Docker image that copies only the fictional risk modules and assets, and a free Render Blueprint. The image has no database or model secret configuration and exposes no repair routes. The built image passed local HTTP checks for both cases, a report, the browser page, and a blocked repair route. No public URL has been verified yet. The published showcase must be described as a synthetic risk demo, not a hosted repair service or live adapter inference.
+
 ### Local dashboard — 23 December 2026
 
 Added `/dashboard/` for repository selection, objective submission, recent runs, task/event/evidence/patch/test inspection, cancellation, and human review. It uses the existing controlled demo identity and polls every five seconds. This dependency-free local UI precedes the planned production frontend. HTTP asset checks and the complete Docker-enabled suite passed (184 tests); browser interaction/visual verification remains open. See [the dashboard work log](DASHBOARD_WORK_LOG.md).

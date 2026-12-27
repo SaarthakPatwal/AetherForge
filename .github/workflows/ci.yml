@@ -102,3 +102,8 @@ jobs:
           docker compose -f compose.vps.yaml -f compose.public.yaml config --quiet
           docker pull caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
           uv run python infra/edge/smoke_auth.py
+
+      - name: Build and smoke isolated public demo
+        run: |
+          docker build -f Dockerfile.demo -t aetherforge-demo:local .
+          uv run python evaluation/smoke_public_demo.py

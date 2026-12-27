@@ -1,0 +1,34 @@
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/apps/api/src:/app/packages/aetherforge_core/src \
+    UV_CACHE_DIR=/tmp/uv-cache
+
+WORKDIR /app
+RUN python -m pip install --no-cache-dir uv==0.11.16
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project && rm -rf /tmp/uv-cache
+
+# Ship only the fictional data, risk agents, HTTP routes, and browser assets.
+COPY packages/aetherforge_core/src/aetherforge_core/__init__.py \
+     packages/aetherforge_core/src/aetherforge_core/risk_catalog.py \
+     packages/aetherforge_core/src/aetherforge_core/risk_demo.py \
+     ./packages/aetherforge_core/src/aetherforge_core/
+COPY packages/aetherforge_core/src/aetherforge_core/domain/__init__.py \
+     packages/aetherforge_core/src/aetherforge_core/domain/agent_card.py \
+     ./packages/aetherforge_core/src/aetherforge_core/domain/
+COPY apps/api/src/aetherforge_api/__init__.py \
+     apps/api/src/aetherforge_api/public_demo.py \
+     ./apps/api/src/aetherforge_api/
+COPY apps/api/src/aetherforge_api/api/__init__.py ./apps/api/src/aetherforge_api/api/
+COPY apps/api/src/aetherforge_api/api/routes/__init__.py \
+     apps/api/src/aetherforge_api/api/routes/risk_demo.py \
+     ./apps/api/src/aetherforge_api/api/routes/
+COPY apps/api/src/aetherforge_api/risk_dashboard ./apps/api/src/aetherforge_api/risk_dashboard
+COPY evaluation/risk_cases.json ./evaluation/risk_cases.json
+
+RUN useradd --uid 10001 --create-home aetherforge
+USER 10001:10001
+EXPOSE 10000
+CMD ["sh", "-c", ".venv/bin/uvicorn aetherforge_api.public_demo:app --host 0.0.0.0 --port ${PORT:-10000}"]

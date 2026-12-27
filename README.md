@@ -8,6 +8,8 @@ The first release is a human-reviewed repair workflow: submit an objective, insp
 
 The local API, PostgreSQL persistence, capability registry, worker, read-only repository inspection, controlled repair verification, advisory review, and browser dashboard are implemented. A synthetic risk demo recruits different four-agent teams and has read-only API routes. A small LoRA adapter was trained and tested for synthetic risk routing; it is not integrated into the runtime. General repository repair, authenticated risk runs, broader fine-tuning, and live deployment remain unfinished. Current progress is tracked in [docs/PROGRESS.md](docs/PROGRESS.md).
 
+A separate [public portfolio demo](docs/PUBLIC_DEMO.md) is prepared for free hosting. It exposes only fictional risk cases and needs no database or model key. It has not been published yet.
+
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md): components, responsibilities, and end-to-end data flow.
@@ -17,6 +19,7 @@ The local API, PostgreSQL persistence, capability registry, worker, read-only re
 - [Deployment](docs/DEPLOYMENT.md): local and hosted deployment shape.
 - [Evaluation](docs/EVALUATION.md): metrics, test evidence, and release gates.
 - [Synthetic risk demo](docs/RISK_DEMO.md): local swarm replay, evidence boundaries, and limits.
+- [Public portfolio demo](docs/PUBLIC_DEMO.md): isolated read-only image and hosting steps.
 - [Decisions](docs/DECISIONS.md): accepted architecture decisions and deferred choices.
 - [Development plan](docs/DEVELOPMENT_PLAN.md): one-month MVP milestones and acceptance criteria.
 - [Progress](docs/PROGRESS.md): completed work, current status, and next step.
