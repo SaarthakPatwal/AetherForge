@@ -30,7 +30,6 @@ jobs:
       POSTGRES_USER: aetherforge_ci
       POSTGRES_PASSWORD: ci-only-password
       POSTGRES_HOST: 127.0.0.1
-      POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
       AETHERFORGE_DOCKER_CASE: "1"
       AETHERFORGE_BROWSER_TESTS: "1"
     steps:
@@ -38,6 +37,9 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - name: Configure mapped database port
+        run: echo "POSTGRES_PORT=${{ job.services.postgres.ports['5432'] }}" >> "$GITHUB_ENV"
 
       - name: Install uv and Python
         uses: astral-sh/setup-uv@v10
