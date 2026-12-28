@@ -13,7 +13,7 @@ The primary application is **authorized Python repository repair**. A separate *
 | Agent coordination | Capability cards, a PostgreSQL registry, task plans, dependencies, assignments, run events, and a polling worker | The repair worker follows a bounded controlled workflow; it is not a general adaptive scheduler |
 | Repository repair | Authorized public-repository inspection, evidence references, a verified bundled repair, baseline and patched test records, advisory review, and a human decision | Arbitrary visitor repositories are not yet patched or executed |
 | Synthetic risk swarm | Different four-agent teams for incident and policy cases, typed finding exchange, approved-evidence checks, one backup-agent attempt, contradictions, audit entries, and a human-review boundary | This deterministic demo is separate from the persistent repair worker; its decisions are not stored |
-| Model work | An optional OpenAI planning adapter and an offline LoRA routing experiment | Live OpenAI use is unverified; the trained adapter is not served by the application |
+| Model work | Optional OpenAI or OpenRouter planning adapters and an offline LoRA routing experiment | Live provider use is unverified; the trained adapter is not served by the application |
 | Deployment | Local Docker Compose stack and an isolated, read-only public-demo image tested over HTTP | No public demo URL or hosted full stack has been verified |
 
 This is an engineering prototype with explicit limits, not an autonomous code-merging service or a production risk-assessment system. See [current progress](docs/PROGRESS.md).
@@ -93,6 +93,8 @@ docker run --rm -p 127.0.0.1:10000:10000 aetherforge-demo
 Open `http://127.0.0.1:10000/`. The two fictional cases show recruited agents, cited findings, contradictions, and an audit trail. The [public demo guide](docs/PUBLIC_DEMO.md) explains its hosting configuration. A live link will be added only after publication and verification.
 
 To run the controlled repair stack, follow the [local deployment guide](docs/DEPLOYMENT.md). The selected [zero-upfront hosted demo plan](docs/ZERO_UPFRONT_DEPLOYMENT.md) uses Vercel, Neon, and a manually started GitHub Actions worker; it has not been verified online. The [Cloud Run](docs/CLOUD_DEPLOYMENT.md) and [VPS](docs/VPS_DEPLOYMENT.md) guides remain optional deployment references.
+
+To opt into online planning on your computer, see the [OpenRouter setup guide](docs/OPENROUTER_LOCAL.md). The default planner remains deterministic until a provider and private key are configured.
 
 ## Technology and verification
 

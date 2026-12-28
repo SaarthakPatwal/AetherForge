@@ -43,7 +43,7 @@ class Settings(BaseSettings):
         default=None, repr=False, validation_alias="DATABASE_URL"
     )
     postgres_db: str = ""
-    planner_provider: Literal["fake", "openai"] = Field(
+    planner_provider: Literal["fake", "openai", "openrouter"] = Field(
         default="fake", validation_alias="AETHERFORGE_PLANNER_PROVIDER"
     )
     planner_model: str = Field(default="", validation_alias="AETHERFORGE_PLANNER_MODEL")
@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     )
     openai_api_key: SecretStr | None = Field(default=None, repr=False)
     openai_api_key_file: Path | None = Field(default=None, repr=False)
+    openrouter_api_key: SecretStr | None = Field(default=None, repr=False)
     fixed_runner_url: str | None = Field(
         default=None, validation_alias="AETHERFORGE_FIXED_RUNNER_URL"
     )
