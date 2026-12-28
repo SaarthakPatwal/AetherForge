@@ -39,7 +39,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    postgres_db: str
+    database_url: SecretStr | None = Field(
+        default=None, repr=False, validation_alias="DATABASE_URL"
+    )
+    postgres_db: str = ""
     planner_provider: Literal["fake", "openai"] = Field(
         default="fake", validation_alias="AETHERFORGE_PLANNER_PROVIDER"
     )
@@ -55,7 +58,7 @@ class Settings(BaseSettings):
     fixed_runner_auth: Literal["none", "google"] = Field(
         default="none", validation_alias="AETHERFORGE_FIXED_RUNNER_AUTH"
     )
-    postgres_user: str
+    postgres_user: str = ""
     postgres_password: SecretStr = Field(default=SecretStr(""), repr=False)
     postgres_password_file: Path | None = Field(default=None, repr=False)
     postgres_host: str = "localhost"
@@ -86,8 +89,12 @@ class Settings(BaseSettings):
                 )
         except OSError:
             raise ValueError("Configured secret file could not be read.") from None
-        if not self.postgres_password.get_secret_value():
-            raise ValueError("PostgreSQL password is required.")
+        if self.database_url is None and not (
+            self.postgres_db and self.postgres_user and self.postgres_password.get_secret_value()
+        ):
+            raise ValueError(
+                "DATABASE_URL or PostgreSQL database, user, and password are required."
+            )
         return self
 
     @model_validator(mode="after")

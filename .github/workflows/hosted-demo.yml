@@ -24,22 +24,17 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONPATH: apps/api/src:packages/aetherforge_core/src
-      POSTGRES_HOST: ${{ secrets.NEON_DIRECT_HOST }}
-      POSTGRES_PORT: "5432"
-      POSTGRES_DB: ${{ secrets.NEON_DATABASE }}
-      POSTGRES_USER: ${{ secrets.NEON_USER }}
-      POSTGRES_PASSWORD: ${{ secrets.NEON_PASSWORD }}
-      PGSSLMODE: require
-      PGCHANNELBINDING: require
+      DATABASE_URL: ${{ secrets.NEON_DIRECT_URL }}
       AETHERFORGE_DEMO_OWNER_SUBJECT: hosted-demo
-      AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES: ${{ secrets.AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES }}
+      AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES: >-
+        [{"provider_repo_id":"${{ github.repository_id }}","display_name":"AetherForge"}]
       AETHERFORGE_PLANNER_PROVIDER: fake
       AETHERFORGE_REVIEWER_PROVIDER: fixed
     steps:
       - name: Validate configuration names
         shell: bash
         run: |
-          for name in POSTGRES_HOST POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES; do
+          for name in DATABASE_URL; do
             if [ -z "${!name}" ]; then
               echo "Missing GitHub Actions secret for $name" >&2
               exit 1
