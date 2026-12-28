@@ -51,6 +51,7 @@ You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/D
 | --- | --- |
 | Repair by a local 8B model in the real sandbox, bugs never used during development | 6 of 6 |
 | Same, on the development cases with varied wording | 9 of 12; the other 3 were handed to a person |
+| Same held-out bugs, hosted `gpt-oss-20b` on Groq | 6 of 6 |
 | Fine-tuned router, exact team on 24 handwritten cases | 67%, compared with 13% for keyword rules and 8% for the base model |
 | Same, on 120 generated test cases | 61%, compared with 7% and 5% |
 
@@ -61,7 +62,7 @@ You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/D
 - It patches **approved cases only**: four bundled bugs, plus [your own local projects](docs/LOCAL_PROJECTS.md) that you register with a failing test. Other objectives are inspected and handed to a person.
 - It is not hosted yet. The [free deployment guide](docs/ZERO_UPFRONT_DEPLOYMENT.md) is prepared but unverified.
 - Accounts are optional and basic: sign-up with an invite code, with no password reset.
-- The hosted model providers are implemented but have not been tested with a live account.
+- Of the hosted providers, only Groq has been tried with a live account.
 - The model checks are small and were run by the author of the cases. They show that the workflow works, not how well it would do on unfamiliar code.
 
 ## Repository layout

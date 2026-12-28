@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -272,3 +272,21 @@ def test_a_persons_decision_changes_the_authors_track_record(
     workspace.session.expire_all()
 
     assert (completion_rates(workspace.session)[author] - before) * moves > 0
+
+
+def test_a_diagnosis_keeps_real_lines_and_a_review_may_report_no_risk(
+    workspace: Workspace,
+) -> None:
+    answers = repair_answers(RIGHT_FIX)
+    answers["Diagnosis"] = [
+        {**cast(dict[str, Any], answers["Diagnosis"][0]), "faulty_lines": [5, 99]}
+    ]
+    answers["ReviewAnswer"] = [
+        {**cast(dict[str, Any], answers["ReviewAnswer"][0]), "residual_risk": "None"}
+    ]
+    run_id = workspace.repair("Repair retry backoff so no delay exceeds the cap")
+    workspace.work(ScriptedModel(answers))
+
+    findings = {item["agent_name"]: item for item in workspace.get(f"/runs/{run_id}/findings")}
+    assert findings["Fault Investigator"]["data"]["faulty_lines"] == [5]
+    assert "Independent Reviewer" in findings

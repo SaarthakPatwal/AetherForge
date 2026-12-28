@@ -16,7 +16,7 @@ Set these in `.env`, then restart the API and the worker.
 
 `AETHERFORGE_MODEL_NAME` names the model, for example `llama3.1:8b`. That model has been tested here on an 8 GB GPU. The first call loads it and can take about a minute.
 
-A Claude or ChatGPT subscription does not include API access. **The hosted providers have been tested only against simulated responses, not live accounts.**
+A Claude or ChatGPT subscription does not include API access. **Groq has been tested with a live account. OpenAI and OpenRouter have been tested only against simulated responses.**
 
 ## What a hosted model may see
 

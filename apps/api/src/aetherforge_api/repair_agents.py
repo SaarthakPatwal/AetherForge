@@ -195,13 +195,16 @@ class FaultInvestigator:
                     "reported_symptom": case.title,
                     "file": case.target,
                     "source": numbered,
+                    "total_lines": len(self._workspace.source.splitlines()),
                 }
             ),
             schema=Diagnosis,
         )
         last = len(self._workspace.source.splitlines())
-        if any(not 1 <= line <= last for line in answer.faulty_lines):
-            raise ModelUnavailable("The diagnosis cited lines that do not exist.")
+        # Models sometimes overshoot by a line. Keep the real ones; none at all is a bad answer.
+        lines = sorted({line for line in answer.faulty_lines if 1 <= line <= last})
+        if not lines:
+            raise ModelUnavailable("The diagnosis cited only lines that do not exist.")
         return AgentOutput(
             Finding(
                 "diagnosis",
@@ -209,7 +212,7 @@ class FaultInvestigator:
                 f"Strategy: {answer.fix_strategy}",
                 ("src-1",),
                 answer.confidence,
-                {"path": case.target, "faulty_lines": sorted(set(answer.faulty_lines))},
+                {"path": case.target, "faulty_lines": lines},
             )
         )
 
@@ -439,7 +442,8 @@ class ReviewAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verdict: Literal["pass", "concern"]
     summary: str = Field(min_length=15, max_length=700)
-    residual_risk: str = Field(min_length=5, max_length=300)
+    # "None" is a legitimate answer.
+    residual_risk: str = Field(min_length=2, max_length=300)
 
 
 class IndependentReviewer:

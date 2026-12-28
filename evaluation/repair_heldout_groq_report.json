@@ -1,0 +1,94 @@
+{
+  "scope": "heldout_cases",
+  "model": "groq/openai/gpt-oss-20b",
+  "verified_count": 6,
+  "run_count": 6,
+  "runs": [
+    {
+      "case_id": "slug",
+      "objective": "Links made from titles with punctuation look broken, like 'hello--world-'",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 1749,
+      "output_tokens": 587,
+      "seconds": 3.6,
+      "issues": []
+    },
+    {
+      "case_id": "average",
+      "objective": "The chart of averages always stops one point too early",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 1737,
+      "output_tokens": 551,
+      "seconds": 15.3,
+      "issues": []
+    },
+    {
+      "case_id": "duration",
+      "objective": "A job set to 1h30m runs for only thirty minutes",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 1,
+      "input_tokens": 1519,
+      "output_tokens": 502,
+      "seconds": 21.9,
+      "issues": [
+        "Fault Investigator was replaced after: the model gave no usable answer"
+      ]
+    },
+    {
+      "case_id": "rotate",
+      "objective": "Rotating a short list by a large number gives back the wrong order",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 1774,
+      "output_tokens": 796,
+      "seconds": 22.1,
+      "issues": []
+    },
+    {
+      "case_id": "median",
+      "objective": "The median of four numbers is not the middle of them",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 1684,
+      "output_tokens": 589,
+      "seconds": 21.3,
+      "issues": []
+    },
+    {
+      "case_id": "streak",
+      "objective": "The best streak ignores the days up to today",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 1620,
+      "output_tokens": 489,
+      "seconds": 21.3,
+      "issues": []
+    }
+  ]
+}

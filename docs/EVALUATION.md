@@ -31,6 +31,16 @@ uv run python -m evaluation.run_repair_agents --heldout
 uv run python -m evaluation.run_repair_agents
 ```
 
+## Hosted model: Groq
+
+On 28 December 2026, `openai/gpt-oss-20b` on Groq's free plan fixed all six held-out bugs on the first patch (`evaluation/repair_heldout_groq_report.json`), in 4 to 22 seconds each, including rate-limit waits. In one of them the diagnosis answer was unusable and the rule-based backup took that step. One risk case (supplier-linked payment delays) completed with all seven model calls accepted.
+
+An earlier live run exposed two checks that were too strict for this model, a diagnosis citing one line past the end of the file and a residual risk answered as "None". Both were fixed before the held-out run. The six bugs are small and each was run once, so this does not show that either model is better.
+
+```powershell
+uv run python -m evaluation.run_repair_agents --heldout --output evaluation/repair_heldout_groq_report.json
+```
+
 ## Recorded fixes
 
 `evaluation.run_baseline` replays the two recorded fixes (pagination and parser) in the sandbox. For both, the original failed and the fixed version passed. This checks the sandbox, not a model.
