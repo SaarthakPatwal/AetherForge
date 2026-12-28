@@ -101,11 +101,18 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Reason:** The repair workflow must preserve a visible human decision boundary and an audit record.
 - **Consequence:** Approval changes AetherForge's recorded state only; patch application and external repository writes remain separate features.
 
+## ADR-015: Split-cloud hosting for the single-owner controlled demo
+
+- **Status:** Accepted as a deployment plan; live operation is unverified.
+- **Decision:** Host the existing FastAPI application and bundled dashboards on Vercel, PostgreSQL on Neon, a one-run worker as a Cloud Run Job, and the fixed pagination runner as a private Cloud Run service. Gate the web entrypoint with one shared demo login. Run the setup job and worker job explicitly. See [CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md).
+- **Reason:** This gives the current controlled workflow a public demo URL without a purchased VPS or domain while keeping the runner private and the worker bounded to one run.
+- **Consequence:** Three provider accounts, Google billing, secret management, and a manual worker invocation are required. The login is not multi-user authentication. A hosted smoke test must pass before claiming deployment.
+
 ## Deferred decisions
 
 - Live model provider and model identifier.
 - Hosted queue/worker technology and retry/recovery semantics.
-- Public hosting vendor, domain, and managed database plan.
+- Hosting and authorization for a future multi-user service.
 - Hosted user authentication and provider authorization for private repositories (GitHub App or OAuth).
 - Artifact storage provider and retention period.
 - Public user authentication provider and authorization model.

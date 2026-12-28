@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     fixed_runner_url: str | None = Field(
         default=None, validation_alias="AETHERFORGE_FIXED_RUNNER_URL"
     )
+    fixed_runner_auth: Literal["none", "google"] = Field(
+        default="none", validation_alias="AETHERFORGE_FIXED_RUNNER_AUTH"
+    )
     postgres_user: str
     postgres_password: SecretStr = Field(default=SecretStr(""), repr=False)
     postgres_password_file: Path | None = Field(default=None, repr=False)

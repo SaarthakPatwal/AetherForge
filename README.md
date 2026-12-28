@@ -76,7 +76,7 @@ AetherForge/
 ├── Dockerfile.runner          Fixed-scope test runner image
 ├── Dockerfile.demo            Isolated read-only public demo image
 ├── compose*.yaml              Local and VPS service definitions
-├── render.yaml                Public demo hosting blueprint
+├── render.yaml                Earlier optional showcase blueprint
 ├── pyproject.toml             Python dependencies and tool settings
 └── uv.lock                    Reproducible dependency lockfile
 ```
@@ -92,7 +92,7 @@ docker run --rm -p 127.0.0.1:10000:10000 aetherforge-demo
 
 Open `http://127.0.0.1:10000/`. The two fictional cases show recruited agents, cited findings, contradictions, and an audit trail. The [public demo guide](docs/PUBLIC_DEMO.md) explains its hosting configuration. A live link will be added only after publication and verification.
 
-To run the controlled repair stack, follow the [local deployment guide](docs/DEPLOYMENT.md). The [VPS guide](docs/VPS_DEPLOYMENT.md) describes the separate multi-service deployment foundation and its limits.
+To run the controlled repair stack, follow the [local deployment guide](docs/DEPLOYMENT.md). The selected [split-cloud deployment plan](docs/CLOUD_DEPLOYMENT.md) uses Vercel, Cloud Run, and Neon for a private single-owner demo; it has not been verified online. The [VPS guide](docs/VPS_DEPLOYMENT.md) remains an optional Compose deployment reference.
 
 ## Technology and verification
 

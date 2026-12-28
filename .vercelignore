@@ -1,0 +1,13 @@
+.env
+.env.*
+secrets/
+env.yaml
+.git/
+.venv/
+.pytest_cache/
+.ruff_cache/
+tests/
+training/
+docs/
+infra/
+*.pdf

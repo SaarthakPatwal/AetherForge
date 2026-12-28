@@ -6,6 +6,7 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlencode
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -41,6 +42,27 @@ class VerifiedRepair(BaseModel):
     patched: CheckResult
 
 
+def runner_headers() -> dict[str, str]:
+    """Authenticate to a private Cloud Run runner when explicitly configured."""
+    headers = {"Content-Type": "application/json"}
+    if settings.fixed_runner_auth != "google":
+        return headers
+    if not settings.fixed_runner_url or not settings.fixed_runner_url.startswith("https://"):
+        raise ValueError("Google runner authentication requires an HTTPS runner URL.")
+    audience = settings.fixed_runner_url.rstrip("/")
+    metadata_url = (
+        "http://metadata.google.internal/computeMetadata/v1/instance/"
+        "service-accounts/default/identity?" + urlencode({"audience": audience})
+    )
+    token_request = urllib.request.Request(metadata_url, headers={"Metadata-Flavor": "Google"})
+    with urllib.request.urlopen(token_request, timeout=5) as response:
+        token = response.read(16_384).decode("utf-8").strip()
+    if not token:
+        raise ValueError("Google runner identity token was empty.")
+    headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
 def verify_case(snapshot: RepositorySnapshot) -> VerifiedRepair:
     source = (ROOT / TARGET).read_text()
     if not any(
@@ -52,7 +74,7 @@ def verify_case(snapshot: RepositorySnapshot) -> VerifiedRepair:
         request = urllib.request.Request(
             settings.fixed_runner_url.rstrip("/") + "/verify/pagination",
             data=json.dumps({"source_hash": hashlib.sha256(source.encode()).hexdigest()}).encode(),
-            headers={"Content-Type": "application/json"},
+            headers=runner_headers(),
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=100) as response:

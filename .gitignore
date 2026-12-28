@@ -15,6 +15,7 @@ venv/
 !.env.example
 !.env.vps.example
 secrets/
+env.yaml
 
 # Build and packaging output
 build/
