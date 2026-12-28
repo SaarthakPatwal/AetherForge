@@ -92,7 +92,7 @@ docker run --rm -p 127.0.0.1:10000:10000 aetherforge-demo
 
 Open `http://127.0.0.1:10000/`. The two fictional cases show recruited agents, cited findings, contradictions, and an audit trail. The [public demo guide](docs/PUBLIC_DEMO.md) explains its hosting configuration. A live link will be added only after publication and verification.
 
-To run the controlled repair stack, follow the [local deployment guide](docs/DEPLOYMENT.md). The selected [split-cloud deployment plan](docs/CLOUD_DEPLOYMENT.md) uses Vercel, Cloud Run, and Neon for a private single-owner demo; it has not been verified online. The [VPS guide](docs/VPS_DEPLOYMENT.md) remains an optional Compose deployment reference.
+To run the controlled repair stack, follow the [local deployment guide](docs/DEPLOYMENT.md). The selected [zero-upfront hosted demo plan](docs/ZERO_UPFRONT_DEPLOYMENT.md) uses Vercel, Neon, and a manually started GitHub Actions worker; it has not been verified online. The [Cloud Run](docs/CLOUD_DEPLOYMENT.md) and [VPS](docs/VPS_DEPLOYMENT.md) guides remain optional deployment references.
 
 ## Technology and verification
 

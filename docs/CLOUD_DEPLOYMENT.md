@@ -1,6 +1,6 @@
 # Split-cloud controlled demo
 
-**Status:** Selected deployment plan; local code preparation is in progress. No Vercel, Cloud Run, or Neon deployment has been verified yet.
+**Status:** Superseded by the [zero-upfront Vercel + Neon + GitHub Actions plan](ZERO_UPFRONT_DEPLOYMENT.md). This Google Cloud Run plan is retained as a future option. No public deployment has been verified yet.
 
 This plan follows the user-supplied deployment guide with corrections for the actual repository. It hosts the **single-owner controlled demo**, not a general repository repair service or a multi-user product.
 

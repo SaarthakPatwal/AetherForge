@@ -103,10 +103,17 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 
 ## ADR-015: Split-cloud hosting for the single-owner controlled demo
 
-- **Status:** Accepted as a deployment plan; live operation is unverified.
+- **Status:** Superseded by ADR-016; retained as a future option.
 - **Decision:** Host the existing FastAPI application and bundled dashboards on Vercel, PostgreSQL on Neon, a one-run worker as a Cloud Run Job, and the fixed pagination runner as a private Cloud Run service. Gate the web entrypoint with one shared demo login. Run the setup job and worker job explicitly. See [CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md).
 - **Reason:** This gives the current controlled workflow a public demo URL without a purchased VPS or domain while keeping the runner private and the worker bounded to one run.
 - **Consequence:** Three provider accounts, Google billing, secret management, and a manual worker invocation are required. The login is not multi-user authentication. A hosted smoke test must pass before claiming deployment.
+
+## ADR-016: Zero-upfront single-owner hosting
+
+- **Status:** Accepted as the current deployment plan; live operation is unverified.
+- **Decision:** Host the existing Vercel API and dashboards against Neon Free. Run migrations, trusted seeding, and one queued worker run through a manually dispatched GitHub Actions workflow on a standard Ubuntu runner with the pinned Docker verification image. See [ZERO_UPFRONT_DEPLOYMENT.md](ZERO_UPFRONT_DEPLOYMENT.md).
+- **Reason:** The owner's Google Cloud account requires an activation prepayment. The current controlled demo can use existing free-plan accounts and included GitHub Actions compute without an always-on server.
+- **Consequence:** A run needs a manual workflow dispatch, a public allowlisted fixture repository, and private database settings in both Vercel and GitHub. The earlier Cloud Run plan in ADR-015 remains an option, but is not selected now. A hosted smoke test must pass before claiming deployment.
 
 ## Deferred decisions
 

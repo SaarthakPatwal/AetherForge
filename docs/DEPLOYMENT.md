@@ -1,6 +1,6 @@
 # Deployment Plan
 
-**Status:** The local Compose stack and optional VPS profile have been smoke-tested locally. The selected public single-owner demo plan is now [Vercel + Cloud Run + Neon](CLOUD_DEPLOYMENT.md); hosted deployment remains unverified.
+**Status:** The local Compose stack and optional VPS profile have been smoke-tested locally. The selected single-owner hosted demo plan is now [Vercel + Neon + GitHub Actions](ZERO_UPFRONT_DEPLOYMENT.md); hosted deployment remains unverified.
 
 The implemented VPS Compose stack, secret setup, checks, and known limits are in [VPS_DEPLOYMENT.md](VPS_DEPLOYMENT.md). It binds the dashboard/API to the VPS loopback interface for access through an SSH tunnel. Do not expose this demo-identity API directly to the public internet.
 

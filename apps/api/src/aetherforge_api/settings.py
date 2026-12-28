@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     postgres_password_file: Path | None = Field(default=None, repr=False)
     postgres_host: str = "localhost"
     postgres_port: int = 5432
+    database_pool_mode: Literal["default", "serverless"] = Field(
+        default="default", validation_alias="AETHERFORGE_DATABASE_POOL_MODE"
+    )
     demo_owner_subject: str = Field(
         default="local-demo",
         validation_alias="AETHERFORGE_DEMO_OWNER_SUBJECT",

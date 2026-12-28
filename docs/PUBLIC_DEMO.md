@@ -17,7 +17,7 @@ CI builds the image as `aetherforge-demo:local` and runs `evaluation/smoke_publi
 
 ## Earlier optional Render route
 
-The selected hosted controlled-demo plan is now [Vercel + Cloud Run + Neon](CLOUD_DEPLOYMENT.md). The Render blueprint remains an optional way to host only the read-only fictional risk showcase; it is not the selected deployment path.
+The selected hosted controlled-demo plan is now [Vercel + Neon + GitHub Actions](ZERO_UPFRONT_DEPLOYMENT.md). The Render blueprint remains an optional way to host only the read-only fictional risk showcase; it is not the selected deployment path.
 
 `render.yaml` defines one free Docker web service with `Dockerfile.demo` and `/health` as its health check. In Render, create a **Blueprint** from the public GitHub repository and review the proposed service before applying it. The service receives a Render-hosted HTTPS URL; no VPS, custom domain, database, or model key is needed. After deployment, check `/`, both fictional cases, and `/health` at the assigned URL. Do not call the demo live until those public checks pass.
 

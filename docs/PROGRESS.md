@@ -4,7 +4,7 @@
 
 ## Current deployment direction — 28 December 2026
 
-The selected single-owner controlled-demo plan is [Vercel + Cloud Run + Neon](CLOUD_DEPLOYMENT.md). Added a Vercel entrypoint with a shared demo login and optional Google identity-token authentication for the private fixed runner. The earlier VPS and Render sections below record completed local experiments, not the current hosting choice. Cloud deployment, live provider calls, and hosted end-to-end checks remain unverified.
+The selected single-owner controlled-demo plan is now [Vercel + Neon + a manually dispatched GitHub Actions worker](ZERO_UPFRONT_DEPLOYMENT.md). The earlier Google Cloud Run, VPS, and Render plans remain optional references. Hosted deployment, live provider calls, and hosted end-to-end checks remain unverified.
 
 ## Follow-up — 23 December 2026
 

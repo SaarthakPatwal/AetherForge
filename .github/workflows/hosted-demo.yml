@@ -1,0 +1,75 @@
+name: Hosted controlled demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Initialize Neon or process one queued repair run"
+        required: true
+        type: choice
+        options:
+          - setup
+          - run-worker
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-controlled-demo
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: apps/api/src:packages/aetherforge_core/src
+      POSTGRES_HOST: ${{ secrets.NEON_DIRECT_HOST }}
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${{ secrets.NEON_DATABASE }}
+      POSTGRES_USER: ${{ secrets.NEON_USER }}
+      POSTGRES_PASSWORD: ${{ secrets.NEON_PASSWORD }}
+      PGSSLMODE: require
+      PGCHANNELBINDING: require
+      AETHERFORGE_DEMO_OWNER_SUBJECT: hosted-demo
+      AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES: ${{ secrets.AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES }}
+      AETHERFORGE_PLANNER_PROVIDER: fake
+      AETHERFORGE_REVIEWER_PROVIDER: fixed
+    steps:
+      - name: Validate configuration names
+        shell: bash
+        run: |
+          for name in POSTGRES_HOST POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES; do
+            if [ -z "${!name}" ]; then
+              echo "Missing GitHub Actions secret for $name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.14"
+
+      - name: Install locked runtime dependencies
+        run: uv sync --locked --no-dev
+
+      - name: Create tables and seed trusted demo data
+        if: inputs.operation == 'setup'
+        run: |
+          uv run --locked --no-dev alembic upgrade head
+          uv run --locked --no-dev python -m aetherforge_api.seed_repositories
+          uv run --locked --no-dev python -m aetherforge_api.seed_agents
+
+      - name: Pull pinned restricted test image
+        if: inputs.operation == 'run-worker'
+        run: docker pull python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+
+      - name: Process at most one queued run
+        if: inputs.operation == 'run-worker'
+        run: uv run --locked --no-dev python -m aetherforge_api.worker --once
