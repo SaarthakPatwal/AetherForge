@@ -70,3 +70,7 @@ summary { cursor: pointer; font-weight: 600; }
   .layout { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .steps > li { grid-template-columns: 1fr; gap: 2px; }
 }
+[hidden] { display: none !important; }
+#sign-in { max-width: 22rem; margin: 2rem auto; }
+#sign-in label { display: block; margin-bottom: 0.6rem; }
+#sign-in input { display: block; width: 100%; box-sizing: border-box; }

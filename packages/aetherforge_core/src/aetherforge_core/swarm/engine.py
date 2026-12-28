@@ -4,9 +4,11 @@ The engine owns every control decision: who may work, what they may see and
 call, whether a result is accepted, and when to stop. Agents only do their task.
 """
 
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
@@ -54,6 +56,9 @@ class _RunState:
     replacements: int = 0
     recruitments: int = 0
     calls: int = 0
+    failures: Counter[UUID] = field(default_factory=Counter[UUID])
+    # Agents of one batch run on threads and share the call budget and the journal.
+    lock: threading.Lock = field(default_factory=threading.Lock)
 
     def approved_evidence(self) -> tuple[EvidenceItem, ...]:
         return tuple(item for item in self.evidence.values() if item.approved)
@@ -63,15 +68,13 @@ class _RunState:
             capability for task in self.tasks.values() for capability in task.required_capabilities
         )
 
-    def next_ready(self) -> Task | None:
-        return next(
-            (
-                task
-                for task_id, task in self.tasks.items()
-                if task_id not in self.done and self.prerequisites[task_id] <= self.done
-            ),
-            None,
-        )
+    def ready(self) -> list[Task]:
+        """Unfinished tasks whose prerequisites are all done, in plan order."""
+        return [
+            task
+            for task_id, task in self.tasks.items()
+            if task_id not in self.done and self.prerequisites[task_id] <= self.done
+        ]
 
 
 class _BoundedContext:
@@ -101,9 +104,11 @@ class _BoundedContext:
 
     def call_tool[T](self, name: str, action: Callable[[], T], *, detail: str) -> T:
         if name not in self._card.allowed_tools:
-            self._journal.event(
-                "tool.denied", f"{self._card.name} requested {name}, which its card does not allow."
-            )
+            with self._state.lock:
+                self._journal.event(
+                    "tool.denied",
+                    f"{self._card.name} requested {name}, which its card does not allow.",
+                )
             raise ToolNotAllowed(f"Tool {name} is not permitted for this agent.")
         self._spend()
         started = self._clock()
@@ -160,15 +165,17 @@ class _BoundedContext:
         return reply.value
 
     def _spend(self) -> None:
-        if self._state.calls >= self._limits.max_tool_calls:
-            raise BudgetExceeded("The run used its tool and model call budget.")
-        self._state.calls += 1
+        with self._state.lock:
+            if self._state.calls >= self._limits.max_tool_calls:
+                raise BudgetExceeded("The run used its tool and model call budget.")
+            self._state.calls += 1
 
     def _elapsed(self, started: float) -> int:
         return max(0, round((self._clock() - started) * 1000))
 
     def _record(self, record: CallRecord) -> None:
-        self._journal.called(self.task, self._card, record)
+        with self._state.lock:
+            self._journal.called(self.task, self._card, record)
 
 
 class SwarmEngine:
@@ -183,7 +190,11 @@ class SwarmEngine:
         recruitable: frozenset[str] = frozenset(),
         clock: Callable[[], float] = time.monotonic,
         deadline: float | None = None,
+        max_parallel: int = 1,
     ) -> None:
+        if max_parallel < 1:
+            raise ValueError("At least one agent must be allowed to work.")
+        self._max_parallel = max_parallel
         self._registry = registry
         self._journal = journal
         self._limits = limits
@@ -227,8 +238,8 @@ class SwarmEngine:
         if missing:
             return self._escalate(state, f"No available agent offers: {', '.join(missing)}.")
 
-        while (task := state.next_ready()) is not None:
-            problem = self._run_task(objective, task, state)
+        while ready := state.ready():
+            problem = self._run_batch(objective, ready[: self._max_parallel], state)
             if problem is not None:
                 return self._escalate(state, problem)
         if len(state.done) != len(state.tasks):
@@ -238,48 +249,80 @@ class SwarmEngine:
         )
         return self._outcome(state, "awaiting_review")
 
-    def _run_task(self, objective: str, task: Task, state: _RunState) -> str | None:
-        """Complete one task, replacing failed agents; return a reason to escalate."""
-        failures = 0
-        while True:
+    def _run_batch(self, objective: str, tasks: list[Task], state: _RunState) -> str | None:
+        """Run independent tasks together; return a reason to escalate.
+
+        Choosing agents and accepting results happen one at a time in plan order, so
+        only the agents' own work overlaps. A failed task stays ready and is retried
+        with a replacement in the next round.
+        """
+        jobs: list[tuple[Task, Selection, _BoundedContext]] = []
+        for task in tasks:
             selection = self._select(task, state)
             if selection is None:
                 return f"No remaining agent can complete '{task.title}'."
-            card = selection.agent.card
             self._check_time()
-            self._journal.assigned(task, selection)
-            self._journal.started(task, card)
+            with state.lock:
+                self._journal.assigned(task, selection)
+                self._journal.started(task, selection.agent.card)
             context = _BoundedContext(
                 objective=objective,
                 task=task,
-                card=card,
+                card=selection.agent.card,
                 state=state,
                 limits=self._limits,
                 journal=self._journal,
                 clock=self._clock,
             )
+            jobs.append((task, selection, context))
+
+        def execute(job: tuple[Task, Selection, _BoundedContext]) -> AgentOutput | Exception:
             try:
-                output = selection.agent.execute(context)
+                return job[1].agent.execute(job[2])
+            except Exception as error:
+                return error
+
+        if len(jobs) == 1:
+            results = [execute(jobs[0])]
+        else:
+            with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+                results = list(pool.map(execute, jobs))
+
+        problems: list[str] = []
+        for (task, selection, _), result in zip(jobs, results, strict=True):
+            card = selection.agent.card
+            try:
+                if isinstance(result, Exception):
+                    raise result
                 self._check_time()
-                self._validate(output, state)
+                self._validate(result, state)
             except SwarmStopped:
                 raise
             except BudgetExceeded as error:
                 self._journal.failed(task, card, str(error), False)
-                return str(error)
+                problems.append(str(error))
+                continue
             except Exception as error:
-                failures += 1
+                state.failures[task.id] += 1
                 for capability in task.required_capabilities:
                     state.unfit.add((card.id, capability))
-                retry = failures <= self._limits.max_retries and self._select(task, state)
+                retry = state.failures[task.id] <= self._limits.max_retries and self._select(
+                    task, state
+                )
                 # Exception text may contain provider or repository data; record a safe reason.
                 self._journal.failed(task, card, _safe_reason(error), bool(retry))
                 if not retry:
-                    return f"{card.name} failed '{task.title}' and no replacement was allowed."
+                    problems.append(
+                        f"{card.name} failed '{task.title}' and no replacement was allowed."
+                    )
+                    continue
                 state.replacements += 1
                 state.issues.append(f"{card.name} was replaced after: {_safe_reason(error)}")
                 continue
-            return self._accept(task, card, output, state)
+            problem = self._accept(task, card, result, state)
+            if problem is not None:
+                problems.append(problem)
+        return problems[0] if problems else None
 
     def _select(self, task: Task, state: _RunState) -> Selection | None:
         """Prefer an agent whose work was not repeatedly sent back; never a failed one."""
@@ -306,7 +349,11 @@ class SwarmEngine:
             raise PermissionError("Agent cited evidence it is not authorized to use.")
 
     def _accept(
-        self, task: Task, card: AgentCard, output: AgentOutput, state: _RunState
+        self,
+        task: Task,
+        card: AgentCard,
+        output: AgentOutput,
+        state: _RunState,
     ) -> str | None:
         self._journal.completed(task, card, output)
         state.done.add(task.id)
@@ -328,7 +375,11 @@ class SwarmEngine:
         return None
 
     def _recruit(
-        self, task: Task, card: AgentCard, request: RecruitmentRequest, state: _RunState
+        self,
+        task: Task,
+        card: AgentCard,
+        request: RecruitmentRequest,
+        state: _RunState,
     ) -> bool:
         """Grant a request only within policy, retry, and size limits."""
         wanted = ", ".join(request.capabilities)
@@ -336,7 +387,11 @@ class SwarmEngine:
         if not set(request.capabilities) <= self._recruitable:
             denial = "that capability may not be recruited in this workflow"
         elif not request.rework and set(request.capabilities) <= state.team():
-            denial = "that expertise is already on the team"
+            # Nothing is missing, so this is not an open issue for the reviewer.
+            self._journal.event(
+                "recruitment.shared", f"{card.name} asked for {wanted}, which is on the team."
+            )
+            return False
         elif state.recruitments >= self._limits.max_retries:
             denial = "the run's recruitment limit is used up"
         elif len(state.tasks) + len(request.capabilities) > MAX_TASKS:

@@ -9,11 +9,11 @@ from typing import Any
 
 import httpx2 as httpx
 import pytest
-from aetherforge_api.model_gateway import AdapterRouter, ChatModel, build_model
+from aetherforge_api.model_gateway import AdapterRouter, ChatModel, build_model, strict_schema
 from aetherforge_api.settings import Settings
 from aetherforge_core.swarm.contracts import ModelUnavailable
 from openai import OpenAI
-from pydantic import BaseModel, ConfigDict, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 
 class Reply(BaseModel):
@@ -54,7 +54,7 @@ def ask(chat: ChatModel) -> str:
     return chat.complete(system="s", user="u", schema=Reply, max_tokens=50).value.answer
 
 
-@pytest.mark.parametrize("provider", ["ollama", "openai", "openrouter"])
+@pytest.mark.parametrize("provider", ["ollama", "groq", "openai", "openrouter"])
 def test_valid_answer_is_parsed_and_the_request_is_bounded(provider: str) -> None:
     sent: list[dict[str, Any]] = []
 
@@ -92,10 +92,50 @@ def test_timeout_is_reported_as_unavailable() -> None:
         ask(model(slow))
 
 
+class Limited(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pattern: str = Field(min_length=3, max_length=9)
+    note: str = "none"
+
+
+def test_strict_schema_requires_every_field_and_turns_limits_into_hints() -> None:
+    schema = strict_schema(Limited.model_json_schema())
+    assert schema["required"] == ["pattern", "note"] and schema["additionalProperties"] is False
+    assert "minLength" not in schema["properties"]["pattern"]
+    assert "maxLength 9" in schema["properties"]["pattern"]["description"]
+    assert "default" not in schema["properties"]["note"]
+
+
+def test_groq_reasoning_models_get_room_to_think() -> None:
+    sent: list[dict[str, Any]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json=completion('{"answer":"yes"}'))
+
+    client = OpenAI(
+        api_key="test-only",
+        base_url="http://127.0.0.1:1/v1",
+        max_retries=0,
+        http_client=httpx.Client(transport=httpx.MockTransport(respond)),
+    )
+    chat = ChatModel(
+        client,
+        provider="groq",
+        model="openai/gpt-oss-20b",
+        is_local=False,
+        may_receive_source=False,
+    )
+    assert ask(chat) == "yes"
+    assert sent[0]["max_completion_tokens"] > 50
+    assert sent[0]["reasoning_effort"] == "low" and sent[0]["include_reasoning"] is False
+
+
 def configure(**values: Any) -> Settings:
     base: dict[str, Any] = {
         "model_provider": "none",
         "model_name": "m",
+        "groq_api_key": None,
         "openai_api_key": None,
         "openrouter_api_key": None,
         "allow_source_egress": False,
@@ -112,6 +152,8 @@ def test_hosted_models_receive_source_only_after_explicit_permission() -> None:
         configure(model_provider="openrouter", openrouter_api_key=key, allow_source_egress=True)
     )
     assert allowed is not None and allowed.may_receive_source
+    groq = build_model(configure(model_provider="groq", groq_api_key=key))
+    assert groq is not None and not groq.is_local and not groq.may_receive_source
     local = build_model(configure(model_provider="ollama"))
     assert local is not None and local.is_local and local.may_receive_source
 
@@ -119,6 +161,7 @@ def test_hosted_models_receive_source_only_after_explicit_permission() -> None:
 def test_bad_configuration_fails_early() -> None:
     for values in (
         {"model_provider": "openai"},
+        {"model_provider": "groq"},
         {"model_provider": "ollama", "model_name": " "},
         {"model_provider": "ollama", "ollama_url": "http://models.example.com/v1"},
     ):

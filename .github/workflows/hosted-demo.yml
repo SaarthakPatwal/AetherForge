@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "Initialize Neon or process one queued repair run"
+        description: "Initialize Neon or process queued runs"
         required: true
         type: choice
         options:
@@ -28,8 +28,10 @@ jobs:
       AETHERFORGE_DEMO_OWNER_SUBJECT: hosted-demo
       AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES: >-
         [{"provider_repo_id":"${{ github.repository_id }}","display_name":"AetherForge"}]
-      # Rule-based agents: this workflow makes no model calls.
-      AETHERFORGE_MODEL_PROVIDER: none
+      # Repository variables choose the model. Without them the agents are rule-based.
+      AETHERFORGE_MODEL_PROVIDER: ${{ vars.AETHERFORGE_MODEL_PROVIDER || 'none' }}
+      AETHERFORGE_MODEL_NAME: ${{ vars.AETHERFORGE_MODEL_NAME }}
+      AETHERFORGE_ALLOW_SOURCE_EGRESS: ${{ vars.AETHERFORGE_ALLOW_SOURCE_EGRESS || 'false' }}
     steps:
       - name: Validate configuration names
         shell: bash
@@ -65,6 +67,26 @@ jobs:
         if: inputs.operation == 'run-worker'
         run: docker pull python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 
-      - name: Process at most one queued run
+      - name: Start the fine-tuned router
+        if: inputs.operation == 'run-worker' && vars.AETHERFORGE_USE_ADAPTER == 'true'
+        # The adapter only proposes specialists, so the run continues if this fails.
+        continue-on-error: true
+        run: |
+          uv venv --python 3.13 training/.venv
+          uv pip install --python training/.venv/bin/python torch \
+            --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --python training/.venv/bin/python -r training/requirements.txt
+          training/.venv/bin/python -m training.download_model
+          nohup training/.venv/bin/python -m training.serve_router > router.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8011/health && break
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8011/health
+          echo "AETHERFORGE_ROUTER_URL=http://127.0.0.1:8011" >> "$GITHUB_ENV"
+
+      - name: Process queued runs
         if: inputs.operation == 'run-worker'
-        run: uv run --locked --no-dev python -m aetherforge_api.worker --once
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: uv run --locked --no-dev python -m aetherforge_api.worker --drain

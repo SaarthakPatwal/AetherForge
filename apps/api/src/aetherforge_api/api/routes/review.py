@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from aetherforge_api.accounts import current_subject
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.review_store import (
     ReviewDecisionConflict,
@@ -18,7 +19,6 @@ from aetherforge_api.schemas.review_decision import (
     ReviewDecisionCreateRequest,
     ReviewDecisionResponse,
 )
-from aetherforge_api.settings import settings
 
 router = APIRouter(prefix="/runs", tags=["human review"])
 
@@ -35,7 +35,7 @@ def submit_review_decision(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> ReviewDecisionResponse:
     """Record an owner's one-time human decision; never apply a patch."""
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     try:
         record = (
             record_review_decision(
@@ -74,7 +74,7 @@ def read_review_decision(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> ReviewDecisionResponse:
     """Read the owner's audit record for a human review decision."""
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     record = (
         get_run_review_decision(session, owner_id=owner_id, run_id=run_id)
         if owner_id is not None

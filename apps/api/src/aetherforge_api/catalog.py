@@ -4,6 +4,7 @@ from pathlib import Path
 
 from aetherforge_core.domain.agent_card import AgentCard
 from aetherforge_core.repair.cases import RepairCase, load_repair_cases
+from aetherforge_core.repair.local import load_local_cases
 from aetherforge_core.risk.agents import risk_agents
 from aetherforge_core.risk.catalog import RiskCase, load_cases
 from aetherforge_core.swarm.contracts import ModelReply
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 
 from aetherforge_api.repair_agents import RepairWorkspace, local_verifier, repair_agents
 from aetherforge_api.repository_inspection import RepositorySnapshot
+from aetherforge_api.settings import settings
 
 ROOT = Path(__file__).resolve().parents[4]
 RISK_CASES = ROOT / "evaluation" / "risk_cases.json"
@@ -20,8 +22,17 @@ def bundled_risk_cases() -> tuple[RiskCase, ...]:
     return load_cases(RISK_CASES)
 
 
+def local_catalog(configured: Path | None) -> Path | None:
+    """Resolve the operator's case file against the repository folder."""
+    return None if configured is None else ROOT / configured
+
+
 def approved_repair_cases() -> tuple[RepairCase, ...]:
-    return load_repair_cases(ROOT)
+    """Bundled cases, followed by any the operator registered for local projects."""
+    # Local projects are the operator's own files, so other accounts must never reach them.
+    single = settings.auth_mode == "single"
+    catalog = local_catalog(settings.local_cases_file) if single else None
+    return load_repair_cases(ROOT) + (load_local_cases(catalog) if catalog else ())
 
 
 class _Unbound:

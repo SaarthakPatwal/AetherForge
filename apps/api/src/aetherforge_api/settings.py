@@ -43,7 +43,7 @@ class Settings(BaseSettings):
         default=None, repr=False, validation_alias="DATABASE_URL"
     )
     postgres_db: str = ""
-    model_provider: Literal["none", "ollama", "openai", "openrouter"] = Field(
+    model_provider: Literal["none", "ollama", "groq", "openai", "openrouter"] = Field(
         default="none", validation_alias="AETHERFORGE_MODEL_PROVIDER"
     )
     model_name: str = Field(default="", validation_alias="AETHERFORGE_MODEL_NAME")
@@ -54,10 +54,26 @@ class Settings(BaseSettings):
     allow_source_egress: bool = Field(
         default=False, validation_alias="AETHERFORGE_ALLOW_SOURCE_EGRESS"
     )
+    # Path to your own repair cases, managed by aetherforge_api.local_projects.
+    local_cases_file: Path | None = Field(default=None, validation_alias="AETHERFORGE_LOCAL_CASES")
     router_url: str | None = Field(default=None, validation_alias="AETHERFORGE_ROUTER_URL")
+    groq_api_key: SecretStr | None = Field(default=None, repr=False)
+    groq_api_key_file: Path | None = Field(default=None, repr=False)
     openai_api_key: SecretStr | None = Field(default=None, repr=False)
     openai_api_key_file: Path | None = Field(default=None, repr=False)
     openrouter_api_key: SecretStr | None = Field(default=None, repr=False)
+    parallel_agents: int = Field(
+        default=3, ge=1, le=6, validation_alias="AETHERFORGE_PARALLEL_AGENTS"
+    )
+    # Both are needed to start the GitHub Actions worker automatically after a submission.
+    worker_dispatch_token: SecretStr | None = Field(
+        default=None, repr=False, validation_alias="AETHERFORGE_WORKER_DISPATCH_TOKEN"
+    )
+    worker_dispatch_repository: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+        validation_alias="AETHERFORGE_WORKER_DISPATCH_REPOSITORY",
+    )
     fixed_runner_url: str | None = Field(
         default=None, validation_alias="AETHERFORGE_FIXED_RUNNER_URL"
     )
@@ -73,6 +89,17 @@ class Settings(BaseSettings):
         default="local-demo",
         validation_alias="AETHERFORGE_DEMO_OWNER_SUBJECT",
     )
+    # "single" has one owner and no login. "accounts" adds sign-up and private run history.
+    auth_mode: Literal["single", "accounts"] = Field(
+        default="single", validation_alias="AETHERFORGE_AUTH_MODE"
+    )
+    session_secret: SecretStr | None = Field(
+        default=None, repr=False, validation_alias="AETHERFORGE_SESSION_SECRET"
+    )
+    signup_code: SecretStr | None = Field(
+        default=None, repr=False, validation_alias="AETHERFORGE_SIGNUP_CODE"
+    )
+    daily_run_limit: int = Field(default=20, ge=1, validation_alias="AETHERFORGE_DAILY_RUN_LIMIT")
     allowed_github_repositories: list[AllowedGitHubRepository] = Field(
         default_factory=_empty_allowlist,
         validation_alias="AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES",
@@ -86,6 +113,10 @@ class Settings(BaseSettings):
                 self.postgres_password = SecretStr(
                     self.postgres_password_file.read_text(encoding="utf-8").strip()
                 )
+            if self.groq_api_key_file is not None:
+                self.groq_api_key = SecretStr(
+                    self.groq_api_key_file.read_text(encoding="utf-8").strip()
+                )
             if self.openai_api_key_file is not None:
                 self.openai_api_key = SecretStr(
                     self.openai_api_key_file.read_text(encoding="utf-8").strip()
@@ -98,6 +129,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "DATABASE_URL or PostgreSQL database, user, and password are required."
             )
+        return self
+
+    @model_validator(mode="after")
+    def require_secrets_for_accounts(self) -> Self:
+        """Refuse to start with accounts whose sessions could be forged."""
+        if self.auth_mode == "accounts" and (
+            self.session_secret is None or len(self.session_secret.get_secret_value()) < 32
+        ):
+            raise ValueError("Accounts need AETHERFORGE_SESSION_SECRET of 32 or more characters.")
         return self
 
     @model_validator(mode="after")

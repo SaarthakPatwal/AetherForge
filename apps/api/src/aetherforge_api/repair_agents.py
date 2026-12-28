@@ -14,7 +14,7 @@ from aetherforge_core.domain.task import Task
 from aetherforge_core.domain.task_dependency import TaskDependency
 from aetherforge_core.domain.task_plan import TaskPlan
 from aetherforge_core.repair.cases import RepairCase, match_case, read_source, source_hash
-from aetherforge_core.repair.patching import PatchRejected, build_patch
+from aetherforge_core.repair.patching import MAX_SOURCE_CHARS, PatchRejected, build_patch
 from aetherforge_core.repair.sandbox import CheckResult, Verification, verify_patch
 from aetherforge_core.swarm.contracts import (
     AgentOutput,
@@ -249,7 +249,7 @@ class StaticInvestigator:
 class ProposedFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
     explanation: str = Field(min_length=10, max_length=450)
-    new_source: str = Field(min_length=10, max_length=8000)
+    new_source: str = Field(min_length=10, max_length=MAX_SOURCE_CHARS)
 
 
 class PatchAuthor:
@@ -324,7 +324,8 @@ class PatchAuthor:
                 }
             ),
             schema=ProposedFile,
-            max_tokens=1200,
+            # The answer repeats the whole file, so larger files need more room.
+            max_tokens=max(1200, len(self._workspace.source) // 3 + 600),
             variation=variation,
         )
 
@@ -381,7 +382,7 @@ class SandboxTester:
         result = context.call_tool(
             _SANDBOX,
             lambda: self._workspace.verify(case, diff),
-            detail=f"{case.expected_tests} held-out checks for {case.id}, twice",
+            detail=f"held-out checks for {case.id}, before and after the patch",
         )
         if result.diff_hash != source_hash(diff) or result.source_hash != source_hash(
             self._workspace.source
@@ -608,6 +609,8 @@ def choose_case(
     matched = match_case(objective, cases)
     if matched is not None or model is None:
         return matched
+    # A local project's title is the operator's own text, so it follows the source rule.
+    offered = tuple(case for case in cases if case.project is None or model.may_receive_source)
     try:
         reply = model.complete(
             system=(
@@ -617,7 +620,7 @@ def choose_case(
             user=json.dumps(
                 {
                     "objective": objective[:2000],
-                    "cases": [{"case_id": case.id, "title": case.title} for case in cases],
+                    "cases": [{"case_id": case.id, "title": case.title} for case in offered],
                 }
             ),
             schema=CaseChoice,
@@ -626,7 +629,7 @@ def choose_case(
     except ModelUnavailable:
         journal.event("coordinator.unavailable", "The coordinator model could not match a case.")
         return None
-    chosen = next((case for case in cases if case.id == reply.value.case_id), None)
+    chosen = next((case for case in offered if case.id == reply.value.case_id), None)
     journal.event(
         "coordinator.matched",
         f"{reply.model_id} matched the objective to {chosen.id if chosen else 'no approved case'}.",
@@ -660,7 +663,7 @@ def plan_repair(objective_id: UUID, objective: str, case: RepairCase | None) -> 
         task(
             "test",
             "Verify in the sandbox",
-            f"Run {case.expected_tests} held-out checks before and after the patch.",
+            "Run the held-out checks before and after the patch.",
             "python.test",
         ),
         task(

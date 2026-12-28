@@ -1,6 +1,6 @@
 # API
 
-Every route except health starts with `/api/v1`. The interactive reference is at `/docs` while the API is running. All routes act for the one configured owner; another owner's records return 404.
+Every route except health starts with `/api/v1`. The interactive reference is at `/docs` while the API is running. Routes act for the current owner; another owner's records return 404. In the default mode that is the one configured owner. With `AETHERFORGE_AUTH_MODE=accounts`, data routes need a session cookie (401 without one), from `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, and `GET /auth/me`, and run creation returns 429 past the daily limit.
 
 ## Runs
 

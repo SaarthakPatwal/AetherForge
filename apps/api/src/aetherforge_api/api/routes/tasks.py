@@ -7,12 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from aetherforge_api.accounts import current_subject
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.models import TaskAssignmentRecord, TaskDependencyRecord
 from aetherforge_api.run_store import get_active_owner_id
 from aetherforge_api.schemas.errors import ErrorResponse
 from aetherforge_api.schemas.task import TaskAssignmentResponse, TaskResponse
-from aetherforge_api.settings import settings
 from aetherforge_api.task_store import list_run_tasks
 
 router = APIRouter(prefix="/runs", tags=["tasks"])
@@ -28,7 +28,7 @@ def read_run_tasks(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> list[TaskResponse]:
     """List tasks and their dependency/assignment metadata for an owned run."""
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     tasks = (
         list_run_tasks(session, owner_id=owner_id, run_id=run_id) if owner_id is not None else None
     )

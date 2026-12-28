@@ -9,11 +9,13 @@ from aetherforge_core.risk.routing import SPECIALISTS
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from aetherforge_api.accounts import current_subject
 from aetherforge_api.catalog import approved_repair_cases, bundled_risk_cases
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.event_history import read_event_page
 from aetherforge_api.review_store import get_run_review_decision
 from aetherforge_api.run_store import (
+    count_recent_runs,
     create_follow_up_run,
     create_risk_run,
     create_run,
@@ -30,11 +32,20 @@ from aetherforge_api.schemas.run import (
     RunResponse,
 )
 from aetherforge_api.settings import settings
+from aetherforge_api.worker_trigger import start_hosted_worker
 
 # Every one of these capabilities has a backup agent to recruit.
 SIMULATED_FAILURES = frozenset(SPECIALISTS)
 
 router = APIRouter(prefix="/runs", tags=["runs"])
+
+
+def _enforce_quota(session: Session, owner_id: UUID) -> None:
+    """Keep one account from using up the shared model quota."""
+    if settings.auth_mode != "accounts":
+        return
+    if count_recent_runs(session, owner_id=owner_id) >= settings.daily_run_limit:
+        raise HTTPException(status_code=429, detail="Daily run limit reached. Try tomorrow.")
 
 
 @router.post(
@@ -51,9 +62,10 @@ def submit_run(
     if request.case_id and request.case_id not in {case.id for case in approved_repair_cases()}:
         raise HTTPException(status_code=404, detail="Approved repair case not found.")
     try:
-        owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+        owner_id = get_active_owner_id(session, current_subject())
         if owner_id is None:
             raise HTTPException(status_code=404, detail="Repository not found.")
+        _enforce_quota(session, owner_id)
 
         run = create_run(
             session,
@@ -72,6 +84,7 @@ def submit_run(
         )
         response = RunResponse.model_validate(run)
         session.commit()
+        start_hosted_worker()
     except HTTPException:
         session.rollback()
         raise
@@ -96,11 +109,12 @@ def submit_risk_run(
 ) -> RunResponse:
     """Queue an investigation of one bundled fictional case."""
     case = next((item for item in bundled_risk_cases() if item.id == request.case_id), None)
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     if case is None or owner_id is None:
         raise HTTPException(status_code=404, detail="Fictional risk case not found.")
     if request.simulate_failure and request.simulate_failure not in SIMULATED_FAILURES:
         raise HTTPException(status_code=422, detail="That failure cannot be simulated.")
+    _enforce_quota(session, owner_id)
     options: dict[str, object] = {"case_id": case.id}
     if request.simulate_failure:
         options["simulate_failure"] = request.simulate_failure
@@ -117,6 +131,7 @@ def submit_risk_run(
     )
     response = RunResponse.model_validate(run)
     session.commit()
+    start_hosted_worker()
     return response
 
 
@@ -131,7 +146,7 @@ def submit_follow_up(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> RunResponse:
     """Start a new swarm from a reviewer's request for further investigation."""
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     parent = (
         get_run(session, owner_id=owner_id, run_id=run_id, lock=True)
         if owner_id is not None
@@ -146,9 +161,11 @@ def submit_follow_up(
         )
     if has_follow_up(session, run_id):
         raise HTTPException(status_code=409, detail="A follow-up run already exists.")
+    _enforce_quota(session, owner_id)
     run = create_follow_up_run(session, parent=parent, reviewer_note=review.comment)
     response = RunResponse.model_validate(run)
     session.commit()
+    start_hosted_worker()
     return response
 
 
@@ -159,7 +176,7 @@ def read_runs(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[RunResponse]:
     """List recent runs for the configured local demo owner."""
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     if owner_id is None:
         return []
     runs = list_runs(session, owner_id=owner_id, limit=limit, offset=offset)
@@ -176,7 +193,7 @@ def read_run(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> RunResponse:
     """Return a run only when it belongs to the configured local demo owner."""
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     run = get_run(session, owner_id=owner_id, run_id=run_id) if owner_id is not None else None
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found.")
@@ -195,7 +212,7 @@ def read_run_events(
     limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ) -> list[RunEventResponse]:
     """Read a bounded event page; resume with the last returned sequence."""
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     events = (
         read_event_page(
             session, owner_id=owner_id, run_id=run_id, after_sequence=after_sequence, limit=limit

@@ -51,7 +51,7 @@ class SwarmRegistry:
         record = self._reliability(card)
         # An agent without a record scores in the middle instead of first or last.
         reliability = 0.5 if record is None else min(1.0, max(0.0, record))
-        history = "no track record yet" if record is None else f"past completion {record:.0%}"
+        history = "no track record yet" if record is None else f"track record {record:.0%}"
         score = round(0.4 * specificity + 0.3 * reasoning + 0.3 * reliability, 3)
         return Selection(
             agent=agent,

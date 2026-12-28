@@ -1,5 +1,6 @@
 """Control rules that no agent, model, or prompt can override."""
 
+import threading
 from collections.abc import Callable
 from uuid import UUID, uuid4
 
@@ -211,4 +212,52 @@ def test_registry_ranks_by_published_facts_and_respects_availability() -> None:
     )
     (only,) = offline.discover(("a",))
     assert only.agent.card.name == "Rules"
-    assert "past completion 100%" in only.reason
+    assert "track record 100%" in only.reason
+
+
+def fan_out(*capabilities: str) -> TaskPlan:
+    """Independent tasks with no dependencies between them."""
+    independent = plan(*capabilities)
+    return TaskPlan(independent.objective_id, independent.tasks)
+
+
+def test_independent_agents_work_at_the_same_time_and_report_in_plan_order() -> None:
+    together = threading.Barrier(3, timeout=5)
+
+    def meet(context: TaskContext) -> AgentOutput:
+        together.wait()
+        return done()
+
+    engine = SwarmEngine(
+        SwarmRegistry([Worker(name, name, meet) for name in "abc"]),
+        MemoryJournal(),
+        RunLimits(60, 0, 5),
+        max_parallel=3,
+    )
+    outcome = engine.run(objective="Test", plan=fan_out("a", "b", "c"))
+    assert outcome.status == "awaiting_review"
+    assert [item.agent_name for item in outcome.findings] == ["a", "b", "c"]
+
+
+def test_a_parallel_failure_is_replaced_and_shared_expertise_is_recruited_once() -> None:
+    def ask_for_help(context: TaskContext) -> AgentOutput:
+        return done(requests=(RecruitmentRequest(("c",), "both need it"),))
+
+    agents = [
+        Worker("A", "a", ask_for_help),
+        Worker("Broken", "b", fail, mode=ExecutionMode.MODEL),
+        Worker("B", "b", ask_for_help),
+        Worker("C", "c"),
+    ]
+    engine = SwarmEngine(
+        SwarmRegistry(agents),
+        MemoryJournal(),
+        RunLimits(60, 2, 9),
+        recruitable=frozenset({"c"}),
+        max_parallel=3,
+    )
+    outcome = engine.run(objective="Test", plan=fan_out("a", "b"))
+    assert outcome.status == "awaiting_review"
+    assert outcome.replacements == 1 and outcome.recruitments == 1
+    assert sorted(item.agent_name for item in outcome.findings) == ["A", "B", "C"]
+    assert not any("Unmet" in issue for issue in outcome.issues)

@@ -8,11 +8,11 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
+from aetherforge_api.accounts import current_subject
 from aetherforge_api.database import SessionLocal
 from aetherforge_api.event_history import read_event_page
 from aetherforge_api.run_store import get_active_owner_id
 from aetherforge_api.schemas.run import RunEventResponse
-from aetherforge_api.settings import settings
 
 router = APIRouter(prefix="/runs", tags=["events"])
 MAX_SEQUENCE = 2**63 - 1
@@ -46,7 +46,7 @@ async def stream_run_events(
     """Stream ordered events; each poll opens a short database session."""
     cursor = stream_cursor(after_sequence, request.headers.get("last-event-id"))
     with SessionLocal() as session:
-        owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+        owner_id = get_active_owner_id(session, current_subject())
         if (
             owner_id is None
             or read_event_page(

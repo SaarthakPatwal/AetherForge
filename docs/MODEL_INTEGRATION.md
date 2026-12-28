@@ -10,6 +10,7 @@ Set these in `.env`, then restart the API and the worker.
 | --- | --- | --- |
 | `none` (default) | Rule-based agents only | Nothing |
 | `ollama` | A model on this computer | [Ollama](https://ollama.com) and a downloaded model |
+| `groq` | A hosted model, with a free plan | `GROQ_API_KEY`; suggested model `openai/gpt-oss-20b` |
 | `openai` | A hosted model | `OPENAI_API_KEY` and a funded account |
 | `openrouter` | A hosted model | `OPENROUTER_API_KEY` and a model that supports structured output |
 
@@ -19,7 +20,7 @@ A Claude or ChatGPT subscription does not include API access. **The hosted provi
 
 ## What a hosted model may see
 
-Risk cases are fictional, so hosted models may read them. Repository source is different: with `openai` or `openrouter`, the repair agents that read source stay rule-based until you set `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. The audit trail records when a model was withheld. A repair objective that matches no approved case may still be sent to the hosted model for matching, so do not put confidential text in an objective.
+Risk cases are fictional, so hosted models may read them. Repository source is different: with `groq`, `openai`, or `openrouter`, the repair agents that read source stay rule-based until you set `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. The audit trail records when a model was withheld. A repair objective that matches no approved case may still be sent to the hosted model for matching, so do not put confidential text in an objective.
 
 ## Limits on every call
 

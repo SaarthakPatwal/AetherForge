@@ -72,24 +72,42 @@ def check_policy(original: str, proposed: str) -> None:
         raise PatchRejected("The proposal is not valid Python.") from None
     if _interface(ast.parse(original)) != _interface(tree):
         raise PatchRejected("The proposal changes the file's public functions.")
+    # A fix may keep using what the file already used, and may add nothing riskier.
+    imports, names, attributes = _used(ast.parse(original))
+    new_imports, new_names, new_attributes = _used(tree)
+    if new_imports - imports - _ALLOWED_IMPORTS:
+        raise PatchRejected("The proposal imports a module that is not allowed.")
+    if (new_names - names) & _FORBIDDEN_NAMES:
+        raise PatchRejected("The proposal uses a forbidden built-in.")
+    if new_attributes - attributes:
+        raise PatchRejected("The proposal uses a special attribute.")
+
+
+def _used(tree: ast.Module) -> tuple[set[str], set[str], set[str]]:
+    """Return imported top-level modules, referenced names, and special attributes."""
+    modules: set[str] = set()
+    names: set[str] = set()
+    attributes: set[str] = set()
     for node in ast.walk(tree):
-        modules: list[str] = []
         if isinstance(node, ast.Import):
-            modules = [alias.name for alias in node.names]
+            modules.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
-            modules = [node.module or "" if node.level == 0 else ""]
-        if any(module.split(".")[0] not in _ALLOWED_IMPORTS for module in modules):
-            raise PatchRejected("The proposal imports a module that is not allowed.")
-        if isinstance(node, ast.Name) and node.id in _FORBIDDEN_NAMES:
-            raise PatchRejected("The proposal uses a forbidden built-in.")
-        if isinstance(node, ast.Attribute) and node.attr.startswith("__"):
-            raise PatchRejected("The proposal uses a special attribute.")
+            modules.add((node.module or "").split(".")[0] if node.level == 0 else ".")
+        elif isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Attribute) and node.attr.startswith("__"):
+            attributes.add(node.attr)
+    return modules, names, attributes
 
 
-def _interface(tree: ast.Module) -> dict[str, tuple[str, ...]]:
-    return {
-        node.name: tuple(argument.arg for argument in node.args.args)
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-        and not node.name.startswith("_")
-    }
+def _interface(tree: ast.Module, prefix: str = "") -> dict[str, tuple[str, ...]]:
+    """Public functions, and the public methods of public classes, with their parameters."""
+    found: dict[str, tuple[str, ...]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            if not node.name.startswith("_"):
+                found[prefix + node.name] = tuple(item.arg for item in node.args.args)
+        elif isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
+            found[prefix + node.name] = ()
+            found |= _interface(ast.Module(node.body, []), f"{prefix}{node.name}.")
+    return found

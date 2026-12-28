@@ -12,9 +12,20 @@
     <header>
       <strong>AetherForge</strong>
       <span id="runtime">Checking runtime…</span>
+      <span id="account" hidden><span id="who"></span> <button id="logout" type="button">Sign out</button></span>
     </header>
     <p id="message" role="status" aria-live="polite"></p>
-    <div class="layout">
+    <section id="sign-in" hidden>
+      <h1>Sign in</h1>
+      <form id="credentials">
+        <label>Username<input id="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
+        <label>Password<input id="password" type="password" required minlength="10" maxlength="200" autocomplete="current-password"></label>
+        <label>Invite code (only to create an account)<input id="invite" maxlength="200" autocomplete="off"></label>
+        <button id="login" class="primary">Sign in</button>
+        <button id="signup" type="button">Create account</button>
+      </form>
+    </section>
+    <div class="layout" id="workspace">
       <aside>
         <section>
           <h2>New run</h2>

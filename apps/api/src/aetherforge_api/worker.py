@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from aetherforge_api.catalog import ROOT, approved_repair_cases, bundled_risk_cases
 from aetherforge_api.database import SessionLocal
+from aetherforge_api.local_projects import LocalProjectReader
 from aetherforge_api.model_gateway import AdapterRouter, build_model
 from aetherforge_api.models import RepositoryRecord, RunRecord
 from aetherforge_api.registry import available_agent_ids, completion_rates
@@ -85,7 +86,9 @@ class RunWorker:
         repository_reader: RepositoryReader | None = None,
         verifier: Verifier | None = None,
         clock: Callable[[], float] = time.monotonic,
+        max_parallel: int = 1,
     ) -> None:
+        self._max_parallel = max_parallel
         self._session_factory = session_factory
         self._model = model
         self._router = router or KeywordRouter()
@@ -161,6 +164,7 @@ class RunWorker:
             reviewer_note=run.option("reviewer_note"),
             clock=self._clock,
             deadline=deadline,
+            max_parallel=self._max_parallel,
         )
         journal.finish(outcome.status, {**report.model_dump(), "team": _team(outcome)})
 
@@ -175,11 +179,16 @@ class RunWorker:
             )
         source_model = model if model is not None and model.may_receive_source else None
         case = choose_case(run.objective, cases, run.option("case_id"), model, journal)
-        reader = self._repository_reader or (
-            BundledRepositoryReader(ROOT, cases)
-            if run.source_type == "bundled"
-            else GitHubRepositoryReader()
-        )
+        reader: RepositoryReader
+        if case is not None and case.project is not None:
+            reader = LocalProjectReader(case)
+        elif self._repository_reader is not None:
+            reader = self._repository_reader
+        elif run.source_type == "bundled":
+            bundled = tuple(item for item in cases if item.project is None)
+            reader = BundledRepositoryReader(ROOT, bundled)
+        else:
+            reader = GitHubRepositoryReader()
 
         def inspect() -> RepositorySnapshot:
             if not run.provider_repo_id:
@@ -191,7 +200,8 @@ class RunWorker:
                 required_path=case.target if case else None,
             )
 
-        workspace = RepairWorkspace(ROOT, case, inspect, self._verifier)
+        root = case.root(ROOT) if case else ROOT
+        workspace = RepairWorkspace(root, case, inspect, self._verifier)
         note = run.option("reviewer_note")
         objective = f"{run.objective} Reviewer feedback: {note}" if note else run.objective
         engine = SwarmEngine(
@@ -263,6 +273,8 @@ def build_worker(config: Settings) -> RunWorker:
         model=build_model(config),
         router=AdapterRouter(config.router_url) if config.router_url else None,
         verifier=runner_verifier(config.fixed_runner_url) if config.fixed_runner_url else None,
+        # One local model answers one request at a time, so it gains nothing from more.
+        max_parallel=1 if config.model_provider == "ollama" else config.parallel_agents,
     )
 
 
@@ -271,6 +283,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--once", action="store_true", help="process at most one queued run and exit"
+    )
+    parser.add_argument(
+        "--drain", action="store_true", help="process queued runs until none are left, then exit"
     )
     parser.add_argument(
         "--poll-seconds", type=float, default=2.0, help="seconds to wait between empty-queue polls"
@@ -290,6 +305,12 @@ def main() -> int:
     )
     if args.once:
         worker.run_once()
+        return 0
+    if args.drain:
+        # Bounded, so a stream of new runs cannot keep one job alive for ever.
+        for _ in range(20):
+            if not worker.run_once():
+                break
         return 0
     try:
         while True:

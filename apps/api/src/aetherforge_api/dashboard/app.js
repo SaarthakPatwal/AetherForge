@@ -263,13 +263,30 @@ function showRuntime(runtime) {
   el("runtime").textContent = "Model: " + model + " · Risk routing: " + router;
 }
 
+async function authenticate(path) {
+  if (!el("credentials").reportValidity()) return;
+  const body = {username: el("username").value, password: el("password").value};
+  if (path === "signup") body.invite_code = el("invite").value;
+  await guard(async () => { await post("/auth/" + path, body); location.reload(); });
+}
+el("credentials").onsubmit = event => { event.preventDefault(); authenticate("login"); };
+el("signup").onclick = () => authenticate("signup");
+el("logout").onclick = () => guard(async () => { await post("/auth/logout"); location.reload(); });
+
 async function start() {
+  const identity = await api("/auth/me");
+  const signedOut = identity.mode === "accounts" && !identity.username;
+  el("sign-in").hidden = !signedOut;
+  el("workspace").hidden = signedOut;
+  el("account").hidden = !identity.username;
+  el("who").textContent = identity.username || "";
+  if (signedOut) { el("runtime").textContent = ""; return; }
   const [repositories, runtime, cards, repair, risk] = await Promise.all(["/repositories", "/runtime", "/agents", "/repair-cases", "/risk-cases"].map(path => api(path)));
   repairCases = repair; riskCases = risk;
   for (const card of cards) agents.set(card.id, card);
   showRuntime(runtime);
   options("repository", repositories.map(item => [item.id, item.display_name]));
-  options("repair-case", repair.map(item => [item.id, item.title]), "Match from my objective");
+  options("repair-case", repair.map(item => [item.id, item.title + (item.is_local_project ? " (your project)" : "")]), "Match from my objective");
   options("risk-case", risk.map(item => [item.id, item.title]));
   fill("registry", [...cards].sort((a, b) => a.capabilities[0].localeCompare(b.capabilities[0])).map(card => {
     const row = node("tr"), mode = node("td");

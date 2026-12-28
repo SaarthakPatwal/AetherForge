@@ -167,6 +167,19 @@ def claim_next_queued_run(
     return run
 
 
+def count_recent_runs(session: Session, *, owner_id: UUID) -> int:
+    """Count the runs an owner started in the last 24 hours."""
+    since = datetime.now(UTC) - timedelta(days=1)
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(RunRecord)
+            .where(RunRecord.owner_id == owner_id, RunRecord.created_at >= since)
+        )
+        or 0
+    )
+
+
 def get_active_owner_id(session: Session, owner_subject: str) -> UUID | None:
     """Return the configured owner ID only when the user is active."""
     return session.scalar(

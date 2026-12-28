@@ -53,6 +53,14 @@ $env:LLAMA_ARG_CACHE_RAM = "0"; ollama serve
 
 See [Models](MODEL_INTEGRATION.md) for hosted providers and the fine-tuned router.
 
+## More options
+
+- **Groq (hosted, free plan):** set `AETHERFORGE_MODEL_PROVIDER=groq`, `AETHERFORGE_MODEL_NAME=openai/gpt-oss-20b`, and `GROQ_API_KEY` in `.env`.
+- **Your own projects:** see [Local projects](LOCAL_PROJECTS.md).
+- **Accounts:** set the `AETHERFORGE_AUTH_MODE` settings shown in `.env.example`.
+
+After pulling new code, run `uv run alembic upgrade head` again.
+
 ## Start it
 
 Use two terminals, both with `PYTHONPATH` set.

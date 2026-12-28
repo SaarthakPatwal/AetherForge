@@ -34,7 +34,7 @@ An approval is a recorded decision. AetherForge never applies, merges, or deploy
 
 | Part | How it works |
 | --- | --- |
-| Diagnosis, patches, patch review, risk assessments, combined insight, challenge | A language model: local through Ollama, or OpenAI or OpenRouter |
+| Diagnosis, patches, patch review, risk assessments, combined insight, challenge | A language model: local through Ollama, or hosted through Groq, OpenAI, or OpenRouter |
 | Choosing risk specialists | Keyword rules, or an optional fine-tuned adapter |
 | Agent selection, limits, evidence checks, patch policy, tests, confidence, final state | Ordinary code. A model cannot change these |
 | Backups | Rule-based agents take over if a model fails or is not configured |
@@ -58,8 +58,9 @@ You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/D
 
 ## What it does not do
 
-- It patches **approved cases only**: four small bugs written for this project. Other objectives are inspected and handed to a person.
-- It is not hosted, and it has no user accounts.
+- It patches **approved cases only**: four bundled bugs, plus [your own local projects](docs/LOCAL_PROJECTS.md) that you register with a failing test. Other objectives are inspected and handed to a person.
+- It is not hosted yet. The [free deployment guide](docs/ZERO_UPFRONT_DEPLOYMENT.md) is prepared but unverified.
+- Accounts are optional and basic: sign-up with an invite code, with no password reset.
 - The hosted model providers are implemented but have not been tested with a live account.
 - The model checks are small and were run by the author of the cases. They show that the workflow works, not how well it would do on unfamiliar code.
 

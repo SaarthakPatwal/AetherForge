@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from aetherforge_api.models import AgentCardRecord
+from aetherforge_api.registry import completion_rates
 from aetherforge_api.repository_seeding import seed_demo_repositories
 from aetherforge_api.run_store import get_active_owner_id
 from aetherforge_api.seed_agents import seed_demo_agents
@@ -253,3 +254,21 @@ def test_real_sandbox_rejects_a_wrong_patch_and_accepts_the_right_one(
     tests = workspace.get(f"/runs/{run_id}/tests")
     assert [item["exit_code"] for item in tests] == [1, 1, 1, 0]
     assert all(item["image_digest"].startswith("python@sha256:") for item in tests)
+
+
+@pytest.mark.parametrize(("decision", "moves"), [("approve", 1), ("reject", -1)])
+def test_a_persons_decision_changes_the_authors_track_record(
+    workspace: Workspace, decision: str, moves: int
+) -> None:
+    run_id = workspace.repair("Repair retry backoff so no delay exceeds the cap")
+    workspace.work(ScriptedModel(repair_answers(RIGHT_FIX)))
+    author = workspace.session.scalar(
+        select(AgentCardRecord.id).where(AgentCardRecord.name == "Patch Author")
+    )
+    assert author is not None
+    before = completion_rates(workspace.session)[author]
+
+    workspace.post(f"/runs/{run_id}/review", {"decision": decision, "comment": "Checked."})
+    workspace.session.expire_all()
+
+    assert (completion_rates(workspace.session)[author] - before) * moves > 0

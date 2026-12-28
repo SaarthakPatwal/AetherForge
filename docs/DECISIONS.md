@@ -145,6 +145,26 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 
 ## Deferred decisions
 
-- Sign-in and authorization for several users.
+- Password reset and account administration.
 - Isolation strong enough for unapproved repositories.
 - Hosted model provider, artifact storage, and data retention.
+
+## ADR-021: Optional local accounts
+
+- **Status:** Accepted
+- **Decision:** Keep single-owner mode as the default. Accounts mode adds invite-code sign-up, scrypt password hashes, and signed cookie sessions using only the standard library.
+- **Reason:** A shared hosted demo needs private histories and protection of a free model quota, without an external identity service.
+- **Consequence:** No password reset or server-side session list.
+
+## ADR-022: Allow the operator's own local projects
+
+- **Status:** Accepted
+- **Decision:** The operator may register one file and a failing test from a local project. The sandbox runs a filtered copy; nothing is written to the project.
+- **Reason:** It makes repair useful beyond the bundled cases without accepting strangers' code.
+- **Consequence:** Refines ADR-019: a case is now either bundled code or an explicit local registration. The hosted deployment still runs bundled cases only.
+
+## ADR-023: Run independent agents on threads
+
+- **Status:** Accepted
+- **Decision:** Ready tasks run together in one worker process; selection and acceptance stay sequential in plan order.
+- **Reason:** Hosted model calls spend their time waiting. Separate agent services would add operation without adding capability.

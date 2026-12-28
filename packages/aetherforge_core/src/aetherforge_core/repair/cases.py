@@ -19,10 +19,18 @@ class RepairCase:
     expected_tests: int
     keywords: tuple[str, ...]
     reference_diff: str | None = None
+    # Set only for the operator's own projects; bundled cases live in this repository.
+    project: str | None = None
+    runner: str = "unittest"
+    image: str | None = None
 
     @property
     def check_module(self) -> str:
         return Path(self.checks).stem
+
+    def root(self, bundled_root: Path) -> Path:
+        """The folder that ``target`` and ``checks`` are relative to."""
+        return Path(self.project) if self.project else bundled_root
 
 
 def load_repair_cases(

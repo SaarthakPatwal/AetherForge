@@ -22,6 +22,10 @@ Objectives, repository text, evidence statements, model answers, patches, and te
 
 **Models.** Hosted models never receive repository source unless `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. Ollama and the fine-tuned router must be on this computer. Provider error text is not stored or shown.
 
+**Accounts (optional).** Passwords are stored as scrypt hashes. A session is an HMAC-signed, expiring, HTTP-only, same-site cookie. Five wrong passwords lock an account for 15 minutes. Sign-up needs an invite code, each account sees only its own runs, and a daily run limit protects the model quota. Signing out clears the cookie but does not revoke a copied one before it expires; suspending the user does.
+
+**Local projects.** Off unless configured, and unavailable in accounts mode. See [Local projects](LOCAL_PROJECTS.md).
+
 **People.** A run cannot approve itself. Approval is a record: no code path applies, merges, pushes, or deploys a patch.
 
 **Dashboard.** Stored text is inserted as text, never as HTML, and the page has a content security policy.
@@ -30,9 +34,9 @@ Objectives, repository text, evidence statements, model answers, patches, and te
 
 - Static checks and a container reduce the risk of running generated code; they do not remove it. A container is not a virtual machine. Do not open patching to repositories from strangers with this design.
 - Patched code shares a process with its checks, so hostile code could in principle fake a pass. The reviewed diff and the person's decision are the protection.
-- The API has no sign-in of its own. Run it on this computer only, or behind the login gate in the deployment guides.
-- There is no rate limiting, backup drill, or data retention schedule.
+- In the default single-owner mode the API has no sign-in of its own. Run it on this computer only, or behind the login gate in the deployment guides.
+- Apart from login lockout and the per-account daily run limit, there is no rate limiting, backup drill, or data retention schedule.
 
 ## Before a public release
 
-Add real sign-in and per-user authorization, rate limits, backups and retention, monitoring, a stronger sandbox such as gVisor or a microVM, and an independent security review.
+Add password reset and account administration, request rate limits, backups and retention, monitoring, a stronger sandbox such as gVisor or a microVM, and an independent security review.

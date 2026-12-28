@@ -1,33 +1,76 @@
-# Zero-upfront hosted demo plan
+# Free hosted deployment: Vercel, Neon, GitHub Actions, and Groq
 
-**Status:** Neon and Vercel accounts exist, but no hosted app or database migration has been verified. Google Cloud is paused because this account requires an activation prepayment.
-
-This is a **single-owner controlled demo**. It does not repair arbitrary repositories or serve independent user accounts.
+**Status:** prepared and tested locally. No hosted deployment has been verified yet.
 
 | Component | Host | Purpose |
 | --- | --- | --- |
-| FastAPI and bundled dashboards | Vercel Hobby | Authenticated API and `/dashboard/`. |
-| PostgreSQL | Neon Free, Singapore | Run, agent, evidence, event, and review records. |
-| Setup and one-run worker | Manually dispatched GitHub Actions workflow | Migrations, seed data, or one queued repair run. |
-| Bundled repair verification | Docker on the standard Ubuntu GitHub runner | Isolated baseline and patched checks for the pinned pagination fixture. |
+| API and dashboard | Vercel Hobby | Sign-in, submissions, results |
+| PostgreSQL | Neon Free | All run records |
+| Worker and test sandbox | GitHub Actions on this public repository | Runs queued work, then stops |
+| Language model | Groq free plan (optional) | The model-backed agents |
+| Fine-tuned router | Inside the worker job (optional) | Proposes risk specialists |
 
-The API and worker coordinate through Neon; Vercel does not invoke GitHub Actions automatically. After submitting a repair run, the owner manually starts **Hosted controlled demo → run-worker** on GitHub. No always-on worker is hosted. Risk investigations also need this worker.
+Check each provider's current limits before relying on them. GitHub limits Actions to work related to the software project; a small demo you control is the intended scale here, not a public service backend.
 
-## Configure without sharing credentials
+Never put a key or connection string in Git or in chat.
 
-1. In Neon, open **Connect**. With **Connection pooling on**, copy the entire connection string into a temporary private note; this will be Vercel's `DATABASE_URL`. Turn pooling **off** and copy the entire direct string separately; this will be GitHub's `NEON_DIRECT_URL`. Both strings contain the password. Do not paste them in chat or Git. The strings include SSL and channel-binding settings.
-2. On GitHub, open **AetherForge → Settings → Secrets and variables → Actions**. Add one repository secret named `NEON_DIRECT_URL` containing the **entire direct connection string**. The workflow derives the numeric repository ID from GitHub's own context and allowlists this public repository. It does not run from pull requests.
-3. On GitHub, open **Actions → Hosted controlled demo → Run workflow**, choose `setup`, and wait for success. This applies Alembic migrations and seeds the approved repository and demo agent cards. Running setup more than once is designed to be safe.
-4. On Vercel, import this repository from GitHub only after setup succeeds. Keep the repository root as the project root and use the Python 3.14 runtime. Add Production environment variables `APP_USER`, `APP_PASSWORD`, `DATABASE_URL` (the **entire pooled** Neon connection string), `AETHERFORGE_DATABASE_POOL_MODE=serverless`, and `AETHERFORGE_DEMO_OWNER_SUBJECT=hosted-demo`. Do not place the values in tracked files. `vercel.json` sets the Function region to Singapore (`sin1`); deploy after adding the values.
-5. Test the assigned Vercel URL: anonymous `/health` should return 401, the correct demo login should open `/dashboard/`, and `/health/ready` should report ready. Submit the pagination case for the bundled repository, then manually dispatch `run-worker`. Confirm a proposed diff, failed baseline, passing patched test, and human-review state.
+## 1. Database
 
-The project uses `vercel_app.py` for the login gate. It removes the Basic Authorization header before requests reach FastAPI. The worker uses the original Docker-constrained evaluation path; it does **not** run arbitrary repository commands. Neon credentials go directly into GitHub Actions and Vercel settings, not through this chat.
+In Neon, create a project and copy two connection strings from **Connect**: with pooling **on** (for Vercel) and with pooling **off** (for GitHub).
+
+## 2. GitHub
+
+Under **Settings → Secrets and variables → Actions**:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `NEON_DIRECT_URL` | The direct (unpooled) connection string |
+| Secret | `GROQ_API_KEY` | Your Groq key |
+| Variable | `AETHERFORGE_MODEL_PROVIDER` | `groq` (leave unset for rule-based agents) |
+| Variable | `AETHERFORGE_MODEL_NAME` | `openai/gpt-oss-20b` |
+| Variable | `AETHERFORGE_ALLOW_SOURCE_EGRESS` | `true` only if Groq may read the bundled source and test output |
+| Variable | `AETHERFORGE_USE_ADAPTER` | `true` to use the fine-tuned router (adds a few minutes to each job) |
+
+Then run **Actions → Hosted controlled demo → Run workflow → `setup`**. It applies migrations and seeds the agents and repository. Run it again after any change that adds a migration.
+
+## 3. Vercel
+
+Import the repository and add these Production variables, then deploy:
+
+| Name | Value |
+| --- | --- |
+| `DATABASE_URL` | The pooled connection string |
+| `AETHERFORGE_DATABASE_POOL_MODE` | `serverless` |
+| `AETHERFORGE_DEMO_OWNER_SUBJECT` | `hosted-demo` |
+| `AETHERFORGE_MODEL_PROVIDER`, `AETHERFORGE_MODEL_NAME` | Same as GitHub, so the dashboard reports them correctly |
+| `GROQ_API_KEY` | Required whenever the provider above is `groq` |
+
+Then choose **one** sign-in style:
+
+- **One shared login:** `APP_USER` and `APP_PASSWORD`.
+- **Separate accounts:** `AETHERFORGE_AUTH_MODE=accounts`, `AETHERFORGE_SESSION_SECRET` (32 or more random characters), `AETHERFORGE_SIGNUP_CODE` (give it only to people you invite), and optionally `AETHERFORGE_DAILY_RUN_LIMIT` (default 20).
+
+## 4. Start the worker automatically (optional)
+
+Create a fine-grained GitHub token limited to this repository with **Actions: Read and write**, and add to Vercel:
+
+| Name | Value |
+| --- | --- |
+| `AETHERFORGE_WORKER_DISPATCH_TOKEN` | The token |
+| `AETHERFORGE_WORKER_DISPATCH_REPOSITORY` | `owner/name` |
+
+Without it, run the `run-worker` operation by hand after submitting. Either way a run waits while the job starts.
+
+## 5. Check it
+
+- `/health/ready` reports ready.
+- Signing in opens the dashboard; signed-out API requests are refused.
+- A risk case and the pagination repair both reach **Needs your decision**.
 
 ## Limits
 
-- The Vercel/Neon/GitHub-hosted flow has not yet been tested online. Keep the README status as unverified until the live checks pass.
-- GitHub Actions has included compute for private repositories, with usage limits. Check the account's Actions budget and enable a stop-usage limit before running many jobs. A manually started workflow is slower than an always-on worker.
-- The repository used for repair must be public and allowlisted. The owner has confirmed AetherForge is public. The hosted repair run still needs a live verification against the exact bundled fixture at its inspected commit.
-- The demo has one shared login and one configured owner. It has no self-service signup, private-repository authorization, general repair sandbox, or live model verification. The workflow uses rule-based agents, so repair can only replay the recorded fixes. Human approval does not merge a patch.
+- Hosted repair covers only the bundled cases. [Local projects](LOCAL_PROJECTS.md) stay on your computer.
+- There is no password reset or account management screen.
+- Free model plans allow few requests a minute, so runs can pause and retry.
 
-References: [Vercel Python runtime](https://vercel.com/docs/functions/runtimes/python), [Vercel Function regions](https://vercel.com/docs/functions/configuring-functions), [Neon connection pooling](https://neon.com/docs/connect/connection-pooling), [GitHub manual workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), and [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+References: [Vercel Python runtime](https://vercel.com/docs/functions/runtimes/python), [Neon connection pooling](https://neon.com/docs/connect/connection-pooling), [GitHub manual workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), [Groq rate limits](https://console.groq.com/docs/rate-limits).

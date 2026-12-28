@@ -128,6 +128,7 @@ def investigate(
     reviewer_note: str | None = None,
     clock: Callable[[], float] = time.monotonic,
     deadline: float | None = None,
+    max_parallel: int = 1,
 ) -> tuple[RiskReport, SwarmOutcome]:
     """Run one temporary swarm and stop at the human checkpoint."""
     planned = plan_investigation(case, objective_id, router, journal)
@@ -135,7 +136,13 @@ def investigate(
     if reviewer_note:
         objective = f"{case.signal} Reviewer asked for further investigation of: {reviewer_note}"
     engine = SwarmEngine(
-        registry, journal, limits, recruitable=RECRUITABLE, clock=clock, deadline=deadline
+        registry,
+        journal,
+        limits,
+        recruitable=RECRUITABLE,
+        clock=clock,
+        deadline=deadline,
+        max_parallel=max_parallel,
     )
     outcome = engine.run(objective=objective, plan=planned.plan)
     return build_report(case, outcome), outcome

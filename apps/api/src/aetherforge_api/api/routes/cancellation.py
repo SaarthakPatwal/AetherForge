@@ -6,11 +6,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from aetherforge_api.accounts import current_subject
 from aetherforge_api.cancellation import CancellationConflict, cancel_run
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.run_store import get_active_owner_id
 from aetherforge_api.schemas.run import RunResponse
-from aetherforge_api.settings import settings
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -21,7 +21,7 @@ def cancel_owned_run(
 ) -> RunResponse:
     """Cancel an owned run and preserve completed work and audit history."""
     try:
-        owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+        owner_id = get_active_owner_id(session, current_subject())
         run = cancel_run(session, owner_id=owner_id, run_id=run_id) if owner_id else None
         if run is None:
             raise HTTPException(status_code=404, detail="Run not found.")

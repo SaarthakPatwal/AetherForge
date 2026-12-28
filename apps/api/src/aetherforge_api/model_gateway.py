@@ -1,6 +1,6 @@
 """One bounded, schema-validated gateway for local and hosted language models.
 
-OpenAI, OpenRouter, and Ollama all speak the same chat-completions protocol, so
+Groq, OpenAI, OpenRouter, and Ollama all speak the same chat-completions protocol, so
 agents depend on this gateway instead of on a provider.
 """
 
@@ -18,6 +18,49 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from aetherforge_api.settings import Settings
 
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+_BASE_URLS = {
+    "groq": "https://api.groq.com/openai/v1",
+    "openai": "https://api.openai.com/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+}
+# Reasoning models spend part of the completion budget before they answer.
+_REASONING_HEADROOM = 1500
+# Keywords a strict decoder may refuse. Pydantic still enforces them on the answer.
+_LIMIT_KEYWORDS = (
+    "minLength",
+    "maxLength",
+    "minItems",
+    "maxItems",
+    "minimum",
+    "maximum",
+    "pattern",
+)
+
+
+def strict_schema(node: Any) -> Any:
+    """Restate a JSON schema for strict decoding, keeping its limits as written hints."""
+    if isinstance(node, list):
+        return [strict_schema(item) for item in cast(list[Any], node)]
+    if not isinstance(node, dict):
+        return node
+    source = cast(dict[str, Any], node)
+    result: dict[str, Any] = {}
+    limits: list[str] = []
+    for key, value in source.items():
+        if key in {"properties", "$defs"}:
+            # These keys hold names, so a field called "pattern" must survive.
+            result[key] = {name: strict_schema(item) for name, item in value.items()}
+        elif key in _LIMIT_KEYWORDS:
+            limits.append(f"{key} {value}")
+        elif key != "default":
+            result[key] = strict_schema(value)
+    if "properties" in result:
+        result["required"] = list(result["properties"])
+        result["additionalProperties"] = False
+    if limits:
+        hint = "Limits: " + ", ".join(limits) + "."
+        result["description"] = f"{result.get('description', '')} {hint}".strip()
+    return result
 
 
 def is_loopback(url: str) -> bool:
@@ -52,7 +95,17 @@ class ChatModel:
     ) -> ModelReply[T]:
         """Return a validated answer or raise ``ModelUnavailable`` with a safe reason."""
         options: dict[str, Any] = {}
-        if self._provider == "openai":
+        answer_schema = schema.model_json_schema()
+        # A fixed seed at temperature 0 would repeat a failed answer on every retry.
+        sampling: dict[str, Any] = {"temperature": 0.7 if variation else 0, "seed": 7 + variation}
+        if self._provider == "groq":
+            answer_schema = strict_schema(answer_schema)
+            options = {"max_completion_tokens": max_tokens, **sampling}
+            if "gpt-oss" in self._model:
+                options["max_completion_tokens"] = max_tokens + _REASONING_HEADROOM
+                options["reasoning_effort"] = "low"
+                options["extra_body"] = {"include_reasoning": False}
+        elif self._provider == "openai":
             options = {"max_completion_tokens": max_tokens, "store": False}
         elif self._provider == "openrouter":
             options = {
@@ -60,12 +113,7 @@ class ChatModel:
                 "extra_body": {"provider": {"require_parameters": True}},
             }
         else:
-            # A fixed seed at temperature 0 would repeat a failed answer on every retry.
-            options = {
-                "max_tokens": max_tokens,
-                "temperature": 0.7 if variation else 0,
-                "seed": 7 + variation,
-            }
+            options = {"max_tokens": max_tokens, **sampling}
         # The SDK overloads cannot describe provider-specific options.
         create = cast(Any, self._client.chat.completions.create)
         try:
@@ -80,7 +128,7 @@ class ChatModel:
                     "json_schema": {
                         "name": schema.__name__,
                         "strict": True,
-                        "schema": schema.model_json_schema(),
+                        "schema": answer_schema,
                     },
                 },
                 **options,
@@ -126,14 +174,22 @@ def build_model(config: Settings) -> ChatModel | None:
             is_local=True,
             may_receive_source=True,
         )
-    key = config.openai_api_key if provider == "openai" else config.openrouter_api_key
+    key = {
+        "groq": config.groq_api_key,
+        "openai": config.openai_api_key,
+        "openrouter": config.openrouter_api_key,
+    }[provider]
     if key is None or not key.get_secret_value().strip():
         raise ValueError(f"The {provider} provider needs its API key in the local environment.")
-    base_url = (
-        "https://api.openai.com/v1" if provider == "openai" else "https://openrouter.ai/api/v1"
-    )
+    # Groq's free plan allows few requests a minute; the client waits and retries on 429.
+    retries = 4 if provider == "groq" else 1
     return ChatModel(
-        OpenAI(api_key=key.get_secret_value(), base_url=base_url, timeout=45.0, max_retries=1),
+        OpenAI(
+            api_key=key.get_secret_value(),
+            base_url=_BASE_URLS[provider],
+            timeout=45.0,
+            max_retries=retries,
+        ),
         provider=provider,
         model=config.model_name,
         is_local=False,

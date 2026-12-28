@@ -1,5 +1,6 @@
 """Database operations for the versioned agent registry."""
 
+from collections import Counter
 from typing import cast
 from uuid import UUID
 
@@ -7,7 +8,12 @@ from aetherforge_core.domain.agent_card import AgentCard, ExecutionMode
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from aetherforge_api.models import AgentCardRecord, RunRecord, TaskAssignmentRecord
+from aetherforge_api.models import (
+    AgentCardRecord,
+    ReviewDecisionRecord,
+    RunRecord,
+    TaskAssignmentRecord,
+)
 
 
 def register_agent(session: Session, agent_card: AgentCard) -> AgentCard:
@@ -94,26 +100,37 @@ def available_agent_ids(session: Session, *, scope: str) -> frozenset[UUID]:
 
 
 def completion_rates(session: Session) -> dict[UUID, float]:
-    """Estimate each agent's reliability from finished work, smoothed toward one half.
+    """Estimate each agent's track record, smoothed toward one half.
 
-    Rehearsed failures are excluded so demonstrations do not harm an agent's record.
+    A finished or failed task counts once. When a person then approves or rejects
+    the run, every agent whose work was in it is credited or blamed once more.
+    Rehearsed failures are excluded so demonstrations do not harm a record.
     """
-    rows = session.execute(
+    real_run = ~RunRecord.options.has_key("simulate_failure")
+    tasks = session.execute(
         select(TaskAssignmentRecord.agent_id, TaskAssignmentRecord.status, func.count())
         .join(RunRecord, TaskAssignmentRecord.run_id == RunRecord.id)
-        .where(
-            TaskAssignmentRecord.status.in_(["completed", "failed"]),
-            ~RunRecord.options.has_key("simulate_failure"),
-        )
+        .where(TaskAssignmentRecord.status.in_(["completed", "failed"]), real_run)
         .group_by(TaskAssignmentRecord.agent_id, TaskAssignmentRecord.status)
     )
-    counts: dict[UUID, dict[str, int]] = {}
-    for agent_id, status, count in rows:
-        counts.setdefault(agent_id, {})[status] = count
-    return {
-        agent_id: (item.get("completed", 0) + 1) / (sum(item.values()) + 2)
-        for agent_id, item in counts.items()
-    }
+    decisions = session.execute(
+        select(TaskAssignmentRecord.agent_id, ReviewDecisionRecord.decision, func.count())
+        .join(RunRecord, TaskAssignmentRecord.run_id == RunRecord.id)
+        .join(ReviewDecisionRecord, ReviewDecisionRecord.run_id == RunRecord.id)
+        .where(
+            TaskAssignmentRecord.status == "completed",
+            ReviewDecisionRecord.decision.in_(["approve", "reject"]),
+            real_run,
+        )
+        .group_by(TaskAssignmentRecord.agent_id, ReviewDecisionRecord.decision)
+    )
+    good: Counter[UUID] = Counter()
+    total: Counter[UUID] = Counter()
+    for agent_id, outcome, count in (*tasks, *decisions):
+        total[agent_id] += count
+        if outcome in {"completed", "approve"}:
+            good[agent_id] += count
+    return {agent_id: (good[agent_id] + 1) / (count + 2) for agent_id, count in total.items()}
 
 
 def deactivate_agent(session: Session, agent_id: UUID) -> bool:

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from aetherforge_api.accounts import current_subject
 from aetherforge_api.catalog import approved_repair_cases, bundled_risk_cases
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.model_gateway import AdapterRouter
@@ -26,7 +27,7 @@ router = APIRouter(tags=["swarm"])
 
 
 def _require_run(session: Session, run_id: UUID) -> None:
-    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    owner_id = get_active_owner_id(session, current_subject())
     if owner_id is None or get_run(session, owner_id=owner_id, run_id=run_id) is None:
         raise HTTPException(status_code=404, detail="Run not found.")
 
@@ -77,6 +78,7 @@ def read_repair_cases() -> list[RepairCaseResponse]:
             objective=case.objective,
             target=case.target,
             has_recorded_fix=case.reference_diff is not None,
+            is_local_project=case.project is not None,
         )
         for case in approved_repair_cases()
     ]
@@ -106,7 +108,7 @@ def read_runtime() -> RuntimeResponse:
         model_name=settings.model_name,
         model_is_local=settings.model_provider == "ollama",
         source_may_leave_machine=settings.allow_source_egress
-        and settings.model_provider in {"openai", "openrouter"},
+        and settings.model_provider in {"groq", "openai", "openrouter"},
         router_configured=settings.router_url is not None,
         router_ready=router_ready,
     )

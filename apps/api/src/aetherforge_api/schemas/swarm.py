@@ -57,6 +57,7 @@ class RepairCaseResponse(BaseModel):
     objective: str
     target: str
     has_recorded_fix: bool
+    is_local_project: bool
 
 
 class RiskCaseResponse(BaseModel):
