@@ -19,13 +19,14 @@ function fillList(id, values) {
 async function showCase(id) {
   element("message").textContent = "Investigating the selected synthetic case…";
   try {
-    const report = await readJSON(`/api/v1/risk-demo/cases/${encodeURIComponent(id)}/report`);
+    const { report, findings, audit } = await readJSON(`/api/v1/risk-demo/cases/${encodeURIComponent(id)}/report`);
     element("signal").textContent = report.signal;
-    element("status").textContent = `Status: ${report.status.replaceAll("_", " ")} · Confidence: ${report.confidence}`;
-    fillList("agents", report.recruited_agents);
-    fillList("findings", report.findings.map((finding) => `${finding.summary} Cites: ${finding.evidence_ids.join(", ") || "none"}.`));
-    fillList("concerns", [...report.contradictions, ...report.unresolved_questions]);
-    fillList("audit", report.audit);
+    element("status").textContent = `Status: ${report.status.replaceAll("_", " ")} · Severity: ${report.severity} · Confidence: ${report.confidence}`;
+    element("insight").textContent = report.insight || "No insight could be produced.";
+    fillList("agents", [...new Set(findings.map((finding) => finding.agent))]);
+    fillList("findings", findings.map((finding) => `${finding.agent}: ${finding.summary} Cites: ${finding.citations.join(", ") || "none"}.`));
+    fillList("concerns", [...report.contradictions.map((item) => item.statements.join(" But: ")), ...report.open_questions]);
+    fillList("audit", audit);
     element("boundary").textContent = "The provisional report stops for human review. This page cannot approve, merge, deploy, or store a risk decision.";
     element("message").textContent = "";
   } catch (error) {
@@ -41,7 +42,7 @@ async function start() {
     for (const item of cases) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = `${item.scenario}: ${item.signal}`;
+      button.textContent = item.title;
       button.addEventListener("click", () => showCase(item.id));
       container.append(button);
     }

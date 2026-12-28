@@ -19,7 +19,7 @@ docker compose --env-file .env.vps -f compose.vps.yaml -f compose.public.yaml co
 docker compose --env-file .env.vps -f compose.vps.yaml -f compose.public.yaml up -d --build --wait
 ```
 
-Open `https://your-domain/risk-demo/` and authenticate in the browser. Caddy can obtain and renew a public certificate when DNS and port access are correctly configured. Keep the OpenAI key and database password in the existing mounted secret files. The app still uses one configured demo owner; do not offer self-service sign-up or multi-tenant access with this profile.
+Open `https://your-domain/dashboard/` and authenticate in the browser. Caddy can obtain and renew a public certificate when DNS and port access are correctly configured. Keep the OpenAI key and database password in the existing mounted secret files. The app still uses one configured demo owner; do not offer self-service sign-up or multi-tenant access with this profile.
 
 The edge was tested locally with dummy credentials and a local TLS certificate: anonymous and wrong credentials returned 401, correct credentials returned 200, and the upstream received no Basic Authorization header. The merged Compose configuration showed no direct API host port. This does not verify a public certificate, firewall, VPS recovery, backups, or live OpenAI requests.
 
@@ -30,8 +30,8 @@ The edge was tested locally with dummy credentials and a local TLS certificate: 
 | PostgreSQL 18.7 | Durable run and evidence records | Internal Docker network only; no host port. |
 | Migration job | Applies Alembic migrations before services start | Internal network; exits after success. |
 | FastAPI/dashboard | Run submission, inspection, evidence, and human review | Internal database network plus front network; binds only to `127.0.0.1` on the VPS. |
-| Worker | OpenAI planning and existing repository inspection | Internal database network plus separate model-egress network; no public port. |
-| Fixed runner | Executes only the bundled pagination fixture with its known source hash | Separate internal runner network; no public port, database secret, OpenAI key, or Docker socket. |
+| Worker | Runs both swarms and calls OpenAI | Internal database network plus separate model-egress network; no public port. |
+| Fixed runner | Runs only recorded reference fixes, identified by case and hash | Separate internal runner network; no public port, database secret, OpenAI key, or Docker socket. |
 
 The API, worker, and runner use nonroot users, read-only root filesystems, dropped Linux capabilities, `no-new-privileges`, and temporary filesystems for `/tmp`. The runner also has CPU, memory, and process limits. Secrets are mounted only into services that need them. The OpenAI key is granted to the worker only. The database volume persists across restarts.
 
@@ -50,7 +50,7 @@ docker compose --env-file .env.vps -f compose.vps.yaml exec api .venv/bin/alembi
 curl --fail http://127.0.0.1:8000/health/ready
 ```
 
-The Compose file makes API and worker startup depend on a successful migration job. The container image installs locked runtime dependencies and copies only application code, core package, and Alembic files. Seed the controlled demo data before submitting runs:
+The Compose file makes API and worker startup depend on a successful migration job. The container image installs locked runtime dependencies and copies the application, the core package, the bundled cases, and Alembic files. Seed the controlled demo data before submitting runs:
 
 ```bash
 docker compose --env-file .env.vps -f compose.vps.yaml run --rm worker .venv/bin/python -m aetherforge_api.seed_repositories
@@ -65,16 +65,12 @@ ssh -L 8000:127.0.0.1:8000 user@vps-host
 
 Then open `http://127.0.0.1:8000/dashboard/` locally. A public URL requires real authentication, HTTPS, and an explicit production security review.
 
-## Verified locally
+## Status and limits
 
-An isolated Compose project with dummy secrets built the API and runner images, started PostgreSQL, applied migration `c8e14b9a37fd`, started the OpenAI-configured worker without making a provider request, and returned `ready` from `/health/ready` plus HTTP 200 from `/dashboard/`. The worker called the separate fixed runner and verified the bundled pagination case: baseline exit 1 and patched exit 0. The runner had no application secrets. The smoke stack was separate from the normal development Compose project.
+An earlier version of this stack was built and smoke-tested locally with disposable credentials. **The images have not been rebuilt and tested since the swarm runtime was unified**, and the stack has never run on a real VPS or made a live OpenAI request.
 
-## Known limits
+The worker here has no Docker access, so it verifies patches through the fixed runner, which accepts only the two recorded fixes. A new patch written by a model is therefore stopped, not executed, in this profile. Repository source stays on the host unless `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`.
 
-The fixed runner now compares both the request and its bundled source file with a pinned hash. A changed fixture or a request containing a command is rejected. The full local suite passed (220 tests).
-
-No live OpenAI request was made because no usable API key is configured in this workspace. The fixed runner accepts no source code, diff, or command from clients; it checks a known fixture hash and runs one bundled task. It is not a general sandbox for arbitrary repositories. The controlled case now records a separate local policy review. The VPS stack leaves OpenAI review disabled because it would send repository-derived diffs and test output to the provider. The worker recovers overdue active runs after restart, but lacks a heartbeat and live VPS recovery drill. General model-generated repair, public user authentication, backup/restore drills, and fine-tuning remain future work. This private demo stack is a deployment foundation, not a complete production release.
-
-The hosted test record currently identifies the pinned Python **base** image used to build the runner. It does not identify an immutable digest of the complete derived runner image. Record and pin the complete runner artifact before treating hosted evidence as reproducible release evidence.
+Public sign-in, backups, and monitoring are still missing. See [Security](SECURITY.md).
 
 References: [Docker Compose production guidance](https://docs.docker.com/compose/how-tos/production/), [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/), [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/), [Caddy Basic authentication](https://caddyserver.com/docs/caddyfile/directives/basic_auth), and [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https).

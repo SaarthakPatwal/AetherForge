@@ -24,8 +24,9 @@ def list_test_executions(
         select(TestExecutionRecord)
         .where(TestExecutionRecord.run_id == run_id)
         .order_by(
-            case((TestExecutionRecord.phase == "baseline", 0), else_=1),
+            # Attempt by attempt; within one attempt the original runs first.
             TestExecutionRecord.created_at,
+            case((TestExecutionRecord.phase == "baseline", 0), else_=1),
             TestExecutionRecord.id,
         )
     )

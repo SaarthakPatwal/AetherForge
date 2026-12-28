@@ -1,0 +1,7 @@
+diff --git a/evaluation/pagination_repair/pages.py b/evaluation/pagination_repair/pages.py
+--- a/evaluation/pagination_repair/pages.py
++++ b/evaluation/pagination_repair/pages.py
+@@ -1,2 +1,2 @@
+ def page_count(items: int, size: int) -> int:
+-    return items // size
++    return (items + size - 1) // size

@@ -43,21 +43,23 @@ class Settings(BaseSettings):
         default=None, repr=False, validation_alias="DATABASE_URL"
     )
     postgres_db: str = ""
-    planner_provider: Literal["fake", "openai", "openrouter"] = Field(
-        default="fake", validation_alias="AETHERFORGE_PLANNER_PROVIDER"
+    model_provider: Literal["none", "ollama", "openai", "openrouter"] = Field(
+        default="none", validation_alias="AETHERFORGE_MODEL_PROVIDER"
     )
-    planner_model: str = Field(default="", validation_alias="AETHERFORGE_PLANNER_MODEL")
-    reviewer_provider: Literal["fixed", "openai"] = Field(
-        default="fixed", validation_alias="AETHERFORGE_REVIEWER_PROVIDER"
+    model_name: str = Field(default="", validation_alias="AETHERFORGE_MODEL_NAME")
+    ollama_url: str = Field(
+        default="http://127.0.0.1:11434/v1", validation_alias="AETHERFORGE_OLLAMA_URL"
     )
+    # Repository source, diffs, and test logs stay on this machine unless this is set.
+    allow_source_egress: bool = Field(
+        default=False, validation_alias="AETHERFORGE_ALLOW_SOURCE_EGRESS"
+    )
+    router_url: str | None = Field(default=None, validation_alias="AETHERFORGE_ROUTER_URL")
     openai_api_key: SecretStr | None = Field(default=None, repr=False)
     openai_api_key_file: Path | None = Field(default=None, repr=False)
     openrouter_api_key: SecretStr | None = Field(default=None, repr=False)
     fixed_runner_url: str | None = Field(
         default=None, validation_alias="AETHERFORGE_FIXED_RUNNER_URL"
-    )
-    fixed_runner_auth: Literal["none", "google"] = Field(
-        default="none", validation_alias="AETHERFORGE_FIXED_RUNNER_AUTH"
     )
     postgres_user: str = ""
     postgres_password: SecretStr = Field(default=SecretStr(""), repr=False)

@@ -54,7 +54,10 @@ def test_list_repositories_returns_only_active_demo_owner_records(
     response = api_client.get("/api/v1/repositories")
 
     assert response.status_code == 200
-    assert response.json() == [
+    # The bundled offline cases are always offered next to the GitHub allowlist.
+    bundled = [item for item in response.json() if item["source_type"] == "bundled"]
+    assert len(bundled) == 1
+    assert [item for item in response.json() if item not in bundled] == [
         {
             "id": str(
                 db_session.scalar(

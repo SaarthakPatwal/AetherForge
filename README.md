@@ -1,115 +1,99 @@
 # AetherForge
 
-**Agent swarm orchestration for evidence-backed software engineering.**
+**A temporary team of AI agents for each objective, with evidence for every claim and a person making the decision.**
 
-AetherForge explores a practical question: **can a platform assemble the right temporary team of specialized agents for a task, verify their work, and keep a human in control?** In the target system, agents advertise versioned capabilities and permitted tools in a marketplace. A coordinator turns an objective into tasks, recruits suitable specialists, exchanges typed findings, adds or replaces expertise when needed, checks evidence and tests, asks for a human decision, then dissolves the team. The run history remains auditable.
+Give AetherForge an objective. It works out which skills the job needs, recruits agents from a registry, and lets them share findings, ask for more help, and replace a member that fails. When they finish, a person sees the evidence and decides. The team is then dissolved and its full record is kept.
 
-The primary application is **authorized Python repository repair**. A separate **synthetic enterprise-risk investigation** demonstrates how a different objective recruits a different team. The model track trains and benchmarks lightweight adapters before they can be registered as improved agent versions; training never grants an agent authority to use new tools or evidence. AetherForge is inspired by the agent marketplace problem in the Wells Fargo CodeITOn UC09 brief; the risk cases here are fictional and contain no customer data. The full marketplace and adaptive runtime are the project direction, not a claim about today's implementation.
+Two very different jobs run on the same engine:
 
-## What works today
+- **Python repair.** Agents diagnose a bug, write a patch, test it in a locked-down container, and review it.
+- **Risk investigation.** Agents examine a fictional signal, compare approved records, and report an insight together with its contradictions and open questions.
 
-| Area | Implemented now | Boundary |
-| --- | --- | --- |
-| Agent coordination | Capability cards, a PostgreSQL registry, task plans, dependencies, assignments, run events, and a polling worker | The repair worker follows a bounded controlled workflow; it is not a general adaptive scheduler |
-| Repository repair | Authorized public-repository inspection, evidence references, a verified bundled repair, baseline and patched test records, advisory review, and a human decision | Arbitrary visitor repositories are not yet patched or executed |
-| Synthetic risk swarm | Different four-agent teams for incident and policy cases, typed finding exchange, approved-evidence checks, one backup-agent attempt, contradictions, audit entries, and a human-review boundary | This deterministic demo is separate from the persistent repair worker; its decisions are not stored |
-| Model work | Optional OpenAI or OpenRouter planning adapters and an offline LoRA routing experiment | Live provider use is unverified; the trained adapter is not served by the application |
-| Deployment | Local Docker Compose stack and an isolated, read-only public-demo image tested over HTTP | No public demo URL or hosted full stack has been verified |
+AetherForge is an independent project based on the UC09 Agent Swarm problem statement. All risk data is fictional. It is not affiliated with Wells Fargo.
 
-This is an engineering prototype with explicit limits, not an autonomous code-merging service or a production risk-assessment system. See [current progress](docs/PROGRESS.md).
-
-## How the two demonstrations work
-
-**Controlled repository repair**
-
-1. A developer selects an approved repository and submits an objective with run limits.
-2. The API records the run in PostgreSQL. A worker claims it and produces a plan of dependent tasks.
-3. The registry selects available agents by required capability. Read-only inspection pins source references to a Git commit.
-4. For the bundled repair case, the system records a proposed diff, baseline and patched test outcomes from a restricted runner, and an independent advisory review.
-5. The dashboard shows the plan, events, evidence, patch, tests, and review. A human approves, rejects, or requests investigation. Approval does not apply, merge, or deploy the patch.
-
-**Synthetic risk investigation**
-
-A fictional incident or policy case selects a different specialist team from a local registry. Agents pass typed findings to later agents. The coordinator rejects unapproved citations, reports contradictions and unanswered questions, tries one backup after an agent execution failure, and returns a provisional report for human review. The public page accepts no user-supplied evidence or repository.
-
-These paths demonstrate parts of the same *intended* platform, but they do not yet share one general orchestration runtime.
-
-## System design
+## What happens in a run
 
 ```mermaid
 flowchart LR
-    User[Developer] --> API[FastAPI and dashboard]
-    API --> DB[(PostgreSQL)]
-    DB --> Worker[Run worker]
-    Worker --> Registry[Capability registry]
-    Worker --> Inspect[Approved repository inspection]
-    Worker --> Runner[Fixed-scope test runner]
-    Worker --> Review[Advisory review]
-    Review --> Human[Human decision]
-    Case[Fictional risk case] --> Risk[Deterministic risk coordinator]
-    Risk --> Team[Temporary specialist team]
-    Team --> Report[Evidence-backed report]
-    Report --> Human
+    O[Objective] --> P[Plan]
+    P --> R[Recruit agents by capability]
+    R --> W[Agents work and share cited findings]
+    W -->|needs a skill, fails, or finds a conflict| R
+    W --> H{Person decides}
+    H -->|approve or reject| D[Swarm dissolved, record kept]
+    H -->|investigate| F[Follow-up swarm]
 ```
 
-The API validates inputs and serves run history. PostgreSQL stores tasks, assignments, evidence metadata, events, and decisions. The worker performs bounded steps outside the HTTP request. The fixed runner has no application secrets or Docker socket. The public risk demo runs without a database or model key. [Architecture](docs/ARCHITECTURE.md) and [security boundaries](docs/SECURITY.md) provide the detailed design.
+**Repair:** inspect the source → diagnose → write a patch → run the held-out checks before and after → review → person. A patch that fails its tests goes back to an author with the failure output.
 
-## Fine-tuning experiment
+**Risk:** route the signal to specialists → retrieve approved records → specialists assess → combine into one insight → challenge it → person. The team changes with the case, and can grow during the run.
 
-The project includes a **real LoRA adapter**, trained on 48 project-authored fictional examples to select risk capabilities, route approved evidence IDs, and return a review status. Whole case families are separated into train, validation, and held-out test splits. The selected 80-step adapter scored **8/8 fully correct** on the small held-out synthetic test, compared with **0/8 schema-valid outputs** from the base model under the same generation budget.
+An approval is a recorded decision. AetherForge never applies, merges, or deploys a patch.
 
-That result is narrow: the data is small and templated, and one validation prediction cited unapproved evidence. The coordinator therefore enforces evidence authorization independently of model output. The adapter is versioned and reproducible, but **is not integrated into live agent routing or repository repair**. Broader evaluation and runtime integration are next research steps. See [training and benchmark details](training/README.md).
+## Where AI is used
+
+| Part | How it works |
+| --- | --- |
+| Diagnosis, patches, patch review, risk assessments, combined insight, challenge | A language model: local through Ollama, or OpenAI or OpenRouter |
+| Choosing risk specialists | Keyword rules, or an optional fine-tuned adapter |
+| Agent selection, limits, evidence checks, patch policy, tests, confidence, final state | Ordinary code. A model cannot change these |
+| Backups | Rule-based agents take over if a model fails or is not configured |
+
+The dashboard labels every agent as **model**, **rules**, or **tool**, and lists each call.
+
+## Run it
+
+You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/DEPLOYMENT.md) has every step. It works without an API key; a local Ollama model turns on the AI agents.
+
+## Results so far
+
+| Measured | Result |
+| --- | --- |
+| Repair by a local 8B model in the real sandbox, bugs never used during development | 6 of 6 |
+| Same, on the development cases with varied wording | 9 of 12; the other 3 were handed to a person |
+| Fine-tuned router, exact team on 24 handwritten cases | 67%, compared with 13% for keyword rules and 8% for the base model |
+| Same, on 120 generated test cases | 61%, compared with 7% and 5% |
+
+[Evaluation](docs/EVALUATION.md) explains the method and the limits.
+
+## What it does not do
+
+- It patches **approved cases only**: four small bugs written for this project. Other objectives are inspected and handed to a person.
+- It is not hosted, and it has no user accounts.
+- The hosted model providers are implemented but have not been tested with a live account.
+- The model checks are small and were run by the author of the cases. They show that the workflow works, not how well it would do on unfamiliar code.
 
 ## Repository layout
 
 ```text
-AetherForge/
-├── apps/api/                 FastAPI routes, worker, migrations, dashboards
-├── packages/aetherforge_core/ Domain contracts and synthetic swarm logic
-├── evaluation/               Controlled repair fixtures and fictional risk cases
-├── training/                 Data preparation, adapter, predictions, reports
-├── tests/                    Unit, integration, browser, and Docker checks
-├── infra/edge/               Optional HTTPS single-user edge
-├── docs/                     Design, security, evaluation, deployment, progress
-├── .github/workflows/ci.yml  Automated verification workflow
-├── Dockerfile.api             Main API and worker image
-├── Dockerfile.runner          Fixed-scope test runner image
-├── Dockerfile.demo            Isolated read-only public demo image
-├── compose*.yaml              Local and VPS service definitions
-├── render.yaml                Earlier optional showcase blueprint
-├── pyproject.toml             Python dependencies and tool settings
-└── uv.lock                    Reproducible dependency lockfile
+apps/api/                   API, worker, dashboard, migrations
+packages/aetherforge_core/  Swarm engine, risk workflow, patch policy, sandbox
+evaluation/                 Approved repair cases, fictional risk cases, evaluation runs
+training/                   Data, training, benchmark, and server for the fine-tuned router
+tests/                      Unit, integration, browser, and Docker tests
+infra/, compose*.yaml, Dockerfile.*   Hosting profiles, not yet used online
 ```
 
-## Try the public demo locally
+## Documentation
 
-The separate demo needs Docker but **no PostgreSQL, API key, or secrets**:
+| Read this | To learn |
+| --- | --- |
+| [UC09 summary](docs/UC09.md) | How the project answers the problem statement |
+| [Architecture](docs/ARCHITECTURE.md) | How a run executes, and what models may decide |
+| [Models](docs/MODEL_INTEGRATION.md) | Providers, data sharing, and the router |
+| [Security](docs/SECURITY.md) | Enforced boundaries and remaining risks |
+| [Evaluation](docs/EVALUATION.md) and [training](training/README.md) | How results were measured |
+| [API](docs/API_DESIGN.md), [data model](docs/DATA_MODEL.md), [decisions](docs/DECISIONS.md) | Reference |
+| [Setup and hosting](docs/DEPLOYMENT.md) | Running it locally, and the hosting profiles |
 
-```bash
-docker build -f Dockerfile.demo -t aetherforge-demo .
-docker run --rm -p 127.0.0.1:10000:10000 aetherforge-demo
+## Tests
+
+```powershell
+uv run pytest
 ```
 
-Open `http://127.0.0.1:10000/`. The two fictional cases show recruited agents, cited findings, contradictions, and an audit trail. The [public demo guide](docs/PUBLIC_DEMO.md) explains its hosting configuration. A live link will be added only after publication and verification.
+This needs the local database. Browser and Docker tests are opt-in:
 
-To run the controlled repair stack, follow the [local deployment guide](docs/DEPLOYMENT.md). The selected [zero-upfront hosted demo plan](docs/ZERO_UPFRONT_DEPLOYMENT.md) uses Vercel, Neon, and a manually started GitHub Actions worker; it has not been verified online. The [Cloud Run](docs/CLOUD_DEPLOYMENT.md) and [VPS](docs/VPS_DEPLOYMENT.md) guides remain optional deployment references.
-
-To opt into online planning on your computer, see the [OpenRouter setup guide](docs/OPENROUTER_LOCAL.md). The default planner remains deterministic until a provider and private key are configured.
-
-## Technology and verification
-
-- **Application:** Python 3.14, FastAPI, Pydantic, PostgreSQL, SQLAlchemy, Alembic, Psycopg, and `uv`.
-- **Coordination and UI:** typed Python contracts, PostgreSQL run state and row locking, Server-Sent Events, and dependency-free HTML/JavaScript dashboards.
-- **Model experiment:** PyTorch, Transformers, PEFT, and a pinned Qwen2.5-0.5B-Instruct base model in a separate Python 3.13 training environment.
-- **Quality and infrastructure:** Ruff, Pyright, pytest, Chromium browser checks, Docker, Docker Compose, and GitHub Actions.
-
-The complete local Python, browser, and Docker suite last passed **235 tests**. The two bundled repair evaluations failed their baseline checks and passed after their known patches; that measures the controlled verifier, **not** autonomous model repair. See the [evaluation plan and evidence](docs/EVALUATION.md).
-
-## Next milestones
-
-1. Generalize safe patch generation and verification for a small set of authorized Python repositories.
-2. Connect the repair and risk paths to a reusable, persistent, bounded agent scheduler; measure dynamic recruitment and recovery against fixed workflows.
-3. Evaluate the routing adapter on broader held-out cases, then benchmark a specialized Python-repair adapter against its base model before any runtime registration.
-4. Verify a public demo deployment and document its live behavior separately from the full local repair stack.
-
-Further ideas such as semantic agent ranking, retrieval, learned routing, and multi-user hosting remain research or product extensions rather than claims about the current system.
+```powershell
+$env:AETHERFORGE_BROWSER_TESTS = "1"; $env:AETHERFORGE_DOCKER_CASE = "1"; uv run pytest
+```

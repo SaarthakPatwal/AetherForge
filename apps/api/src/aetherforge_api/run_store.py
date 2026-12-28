@@ -19,6 +19,8 @@ def create_run(
     objective: Objective,
     limits: RunLimits,
     base_revision: str | None = None,
+    options: dict[str, object] | None = None,
+    parent_run_id: UUID | None = None,
 ) -> RunRecord:
     """Create a queued run and its initial event without committing the transaction.
 
@@ -48,15 +50,76 @@ def create_run(
         max_retries=limits.max_retries,
         max_tool_calls=limits.max_tool_calls,
         base_revision=base_revision,
+        workflow="repair",
+        options=options or {},
+        parent_run_id=parent_run_id,
     )
+    return _queue(session, run)
+
+
+def create_risk_run(
+    session: Session,
+    *,
+    owner_id: UUID,
+    signal: str,
+    limits: RunLimits,
+    options: dict[str, object],
+    parent_run_id: UUID | None = None,
+) -> RunRecord:
+    """Queue a fictional risk investigation; it uses bundled evidence, not a repository."""
+    run = RunRecord(
+        owner_id=owner_id,
+        objective_id=uuid4(),
+        objective=signal,
+        status="queued",
+        max_duration_seconds=limits.max_duration_seconds,
+        max_retries=limits.max_retries,
+        max_tool_calls=limits.max_tool_calls,
+        workflow="risk",
+        options=options,
+        parent_run_id=parent_run_id,
+    )
+    return _queue(session, run)
+
+
+def create_follow_up_run(session: Session, *, parent: RunRecord, reviewer_note: str) -> RunRecord:
+    """Queue a new swarm for a run a person sent back for further investigation."""
+    # A rehearsed failure belongs to the original demonstration only.
+    options = {key: value for key, value in parent.options.items() if key != "simulate_failure"}
+    options["reviewer_note"] = reviewer_note
+    limits = RunLimits(parent.max_duration_seconds, parent.max_retries, parent.max_tool_calls)
+    if parent.workflow == "risk":
+        return create_risk_run(
+            session,
+            owner_id=parent.owner_id,
+            signal=parent.objective,
+            limits=limits,
+            options=options,
+            parent_run_id=parent.id,
+        )
+    if parent.repository_id is None:
+        raise RuntimeError("A repair run must have a repository.")
+    return create_run(
+        session,
+        owner_id=parent.owner_id,
+        objective=Objective(uuid4(), parent.repository_id, parent.objective),
+        limits=limits,
+        options=options,
+        parent_run_id=parent.id,
+    )
+
+
+def _queue(session: Session, run: RunRecord) -> RunRecord:
     session.add(run)
     session.flush()
     event = append_run_event(
         session,
         run_id=run.id,
-        owner_id=owner_id,
+        owner_id=run.owner_id,
         event_type="run.queued",
-        summary="Run accepted and queued.",
+        summary="Run accepted and queued."
+        if run.parent_run_id is None
+        else "Follow-up run queued at the reviewer's request.",
     )
     if event is None:
         raise RuntimeError("Newly created run could not be found for event recording.")
@@ -133,7 +196,17 @@ def list_runs(
     return tuple(session.scalars(statement).all())
 
 
-def get_run(session: Session, *, owner_id: UUID, run_id: UUID) -> RunRecord | None:
+def has_follow_up(session: Session, run_id: UUID) -> bool:
+    """Report whether a reviewer already continued this run."""
+    return (
+        session.scalar(select(RunRecord.id).where(RunRecord.parent_run_id == run_id).limit(1))
+        is not None
+    )
+
+
+def get_run(
+    session: Session, *, owner_id: UUID, run_id: UUID, lock: bool = False
+) -> RunRecord | None:
     """Return a run only when it belongs to the requested active owner."""
     statement = (
         select(RunRecord)
@@ -144,6 +217,8 @@ def get_run(session: Session, *, owner_id: UUID, run_id: UUID) -> RunRecord | No
             UserRecord.status == "active",
         )
     )
+    if lock:
+        statement = statement.with_for_update(of=RunRecord)
     return session.scalar(statement)
 
 

@@ -14,6 +14,7 @@ class EvidenceResponse(BaseModel):
     id: UUID
     run_id: UUID
     task_id: UUID
+    citation_id: str | None
     kind: str
     source_ref: str
     summary: str

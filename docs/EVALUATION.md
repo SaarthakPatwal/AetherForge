@@ -1,62 +1,61 @@
-# Evaluation Plan
+# Evaluation
 
-**Status:** Proposed model measurement plan. One controlled infrastructure baseline has been collected.
+This page reports what was measured, how, and what it does not show. All cases are small and were written for this project.
 
-## Controlled fixture baseline
+## Repair with a local model
 
-Run `uv run python evaluation/run_baseline.py --output evaluation/baseline_report.json` from the repository root with Docker Desktop running and the pinned Python runner image available. The command replays the parser and pagination fixtures, checks that the original version fails and the repaired version passes, and exits unsuccessfully if either case fails. The saved report includes per-case exit codes, durations, diff hashes, and the runner base image ID.
+`llama3.1:8b` in Ollama diagnosed each bug, wrote the patch, and reviewed it. The checks ran in the real Docker sandbox. Recorded reference fixes were not available to it.
 
-The current report records **2 of 2 controlled fixtures passing**. It makes **zero model calls** and does **not** measure agent generalization or fine-tuned model quality. Future model evaluations need a separate held-out task set, a fixed budget, and comparisons against this controlled infrastructure baseline.
+| Set | Runs | Verified | Report |
+| --- | ---: | ---: | --- |
+| Held-out bugs, never used during development | 6 | **6** | `evaluation/repair_heldout_report.json` |
+| Development cases, three wordings each | 12 | **9** | `evaluation/repair_agent_report.json` |
 
-## Evaluation principles
+Four of the six held-out bugs were fixed on the first attempt; the others needed two and three. Runs took 10 to 33 seconds. All three failures ended in `needs_investigation` with the failing output attached. None was reported as fixed.
 
-- Report measured results only; proposed targets are not achievements.
-- Preserve failed runs and missing evidence in reports.
-- Compare approaches on the same task set and comparable limits.
-- Separate model quality, agent selection, sandbox reliability, and end-to-end success.
-- Keep held-out tasks out of prompt examples and any future training data.
+**How to read this**
 
-## Initial MVP task set
+- Every bug is in one short function, and all were written by this project. The results do not show how well it repairs a real codebase.
+- Each run was done once, so the numbers are not precise rates.
+- Wording matters. With the objective "never goes above the configured cap", the model fixes the cap and misses the second fault in the same function.
+- The development cases guided the design. The first run solved 2 of 4. After changes to prompts and retries it solved 4 of 4, but a wider check with three wordings solved only 7 of 12. The reason was that retries repeated the same answer. Retries now vary, which gave 9 of 12. The held-out bugs were written after that change and run once.
+- After a failed attempt, the author sees the output of the checks, so later attempts are not blind.
 
-Create a small, versioned set of authorized or synthetic Python bug-repair tasks. Each task should include a repository revision, issue/objective, expected behavior, and tests or reviewer rubric. Keep task data and license/source information documented. Begin with tasks small enough to inspect manually.
+Reproduce it with Docker and Ollama running. Set `AETHERFORGE_MODEL_PROVIDER` and `AETHERFORGE_MODEL_NAME` first, and `PYTHONPATH` as in the [setup guide](DEPLOYMENT.md):
 
-## Metrics
+```powershell
+uv run python -m evaluation.run_repair_agents --heldout
+```
 
-| Metric | Meaning |
-|---|---|
-| Task completion rate | Runs meeting predefined acceptance criteria divided by eligible runs. |
-| Regression-test pass rate | Patched test outcomes, reported separately from baseline test outcomes. |
-| Agent selection accuracy | Correctly selected capability set on predefined objective/capability scenarios. |
-| Review defect detection | Known seeded issues or unsupported claims caught by the independent reviewer. |
-| Recovery rate | Injected transient failures that recover within configured retry and time limits. |
-| Unauthorized operation block rate | Defined unauthorized tool requests rejected by policy tests. |
-| Audit completeness | Required run, tool, evidence, and review events present for each evaluation. |
-| Latency and cost | Per-run elapsed time and model/tool usage where measurable. |
+```powershell
+uv run python -m evaluation.run_repair_agents
+```
 
-Do not combine these into one score without explaining weighting and failure cases. A task is not a success merely because generated tests pass; evaluate against held-out acceptance tests and reviewer criteria.
+## Recorded fixes
 
-## Baselines and experiments
+`evaluation.run_baseline` replays the two recorded fixes (pagination and parser) in the sandbox. For both, the original failed and the fixed version passed. This checks the sandbox, not a model.
 
-1. Manual or deterministic baseline for each curated task.
-2. Single-agent repair baseline versus the four-role workflow.
-3. Capability selection scenarios with expected roles.
-4. Failure-injection scenarios for model/provider, worker, tool, and test timeouts.
-5. Later: compare static selection with dynamic recruitment and base model with any fine-tuned adapter.
+## Risk swarm
 
-Change one major variable at a time where possible. Record run configuration, model ID, prompt version, repository revision, seed where applicable, and dependency lockfile revision.
+The behaviour is checked by tests: which team each case recruits, replacement after a failure, refusal of unapproved citations, detection of contradictions, and escalation. **The quality of the model's written insight has not been scored.** A person must judge it.
 
-## MVP acceptance gates
+## Fine-tuned router
 
-- A small authorized Python repair task completes through the full workflow.
-- The diff is based on the recorded repository revision and remains reviewable.
-- Baseline and patched test results are distinguishable and include commands, exit codes, durations, and bounded outputs.
-- Reviewer findings cite evidence and identify unresolved concerns.
-- Human decision and full run event history are retrievable.
-- Configured time/retry limits and cancellation work.
-- Security verification requirements in [SECURITY.md](SECURITY.md) pass for the intended demo boundary.
+| Held-out set | System | Exact team | F1 | Valid answers |
+| --- | --- | ---: | ---: | ---: |
+| Test, 120 cases | Keyword rules | 7% | 0.22 | 100% |
+| | Base model | 5% | 0.31 | 93% |
+| | **Fine-tuned adapter** | **61%** | **0.88** | **100%** |
+| Handwritten challenge, 24 cases | Keyword rules | 13% | 0.31 | 100% |
+| | Base model | 8% | 0.16 | 46% |
+| | **Fine-tuned adapter** | **67%** | **0.82** | **100%** |
 
-These are proposed acceptance criteria, not completed results. Update this document with actual methods, sample sizes, results, and limitations after evaluation.
+*Exact team* means every needed specialist and no other. *F1* gives credit for partly correct teams. The adapter is far better than both alternatives and still gets the exact team wrong in about a third of cases. On the challenge set it missed 9 needed specialists and added 4 unneeded ones.
 
-## Later research
+[Training](../training/README.md) explains the data, the method, and the limits.
 
-Fine-tuning, reputation-aware recruitment, semantic discovery, and broader benchmarks belong to later phases. A future adapter must be compared with its base model on held-out repositories using the same task set and resource limits.
+## What would make this stronger
+
+- Repair cases written by other people and never used while developing, with several runs per case.
+- A comparison of the swarm with a single agent on the same budget.
+- Routing cases labelled by people who know risk work.

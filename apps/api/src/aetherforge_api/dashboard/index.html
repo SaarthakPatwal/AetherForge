@@ -1,1 +1,122 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"><title>AetherForge workspace</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head><body><header>AetherForge <small>Local demo workspace</small></header><main><h1>From objective to evidence.</h1><p>Submit work, inspect the results, and record your decision.</p><p><a href="/risk-demo/">Explore the synthetic risk investigation</a></p><p>Uses the configured demo identity. Start the worker separately. Approval does not merge or deploy code.</p><p id="message" role="status" aria-live="polite"></p><div class="layout"><aside><h2>New run</h2><form id="create"><label>Repository<select id="repository" required></select></label><label>Objective<textarea id="objective" required maxlength="10000" rows="4"></textarea></label><button id="submit">Create run</button></form><h2>Recent runs</h2><button id="refresh">Refresh</button><div id="runs"></div></aside><article><h2 id="title">Select a run</h2><p id="status"></p><button id="cancel" disabled>Cancel run</button><h3>Tasks</h3><div id="tasks"></div><h3>Events (first 100)</h3><div id="events"></div><h3>Inspection evidence</h3><div id="evidence"></div><h3>Patch proposals</h3><div id="patches"></div><h3>Test results</h3><div id="tests"></div><h3>Automated review (advisory)</h3><div id="automated-reviews"></div><h3>Your decision</h3><form id="review"><label>Decision<select id="decision"><option value="approve">Approve</option><option value="reject">Reject</option><option value="investigate">Investigate</option></select></label><label>Reason<textarea id="comment" required maxlength="2000"></textarea></label><button id="decide" disabled>Record decision</button></form><p id="saved-review"></p></article></div></main></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <title>AetherForge workspace</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <strong>AetherForge</strong>
+      <span id="runtime">Checking runtime…</span>
+    </header>
+    <p id="message" role="status" aria-live="polite"></p>
+    <div class="layout">
+      <aside>
+        <section>
+          <h2>New run</h2>
+          <form id="create">
+            <fieldset class="switch">
+              <legend>Workflow</legend>
+              <label><input type="radio" name="workflow" value="repair" checked> Repair code</label>
+              <label><input type="radio" name="workflow" value="risk"> Investigate risk</label>
+            </fieldset>
+            <div id="repair-fields">
+              <label>Repository<select id="repository"></select></label>
+              <label>Approved case<select id="repair-case"></select></label>
+              <label>Objective<textarea id="objective" maxlength="10000" rows="3"></textarea></label>
+            </div>
+            <div id="risk-fields" hidden>
+              <label>Fictional case<select id="risk-case"></select></label>
+              <p id="risk-signal" class="muted"></p>
+              <label>Rehearse a failure
+                <select id="simulate">
+                  <option value="">None</option>
+                  <option value="risk.incident">Incident analyst fails</option>
+                  <option value="risk.control">Control tester fails</option>
+                  <option value="risk.policy">Policy analyst fails</option>
+                  <option value="risk.thirdparty">Third-party analyst fails</option>
+                </select>
+              </label>
+            </div>
+            <p class="muted">Limits: 5 minutes, 3 retries, 30 tool and model calls.</p>
+            <button id="submit" class="primary">Start run</button>
+          </form>
+        </section>
+        <section>
+          <h2>Recent runs</h2>
+          <div id="runs"></div>
+          <button id="refresh" type="button">Refresh</button>
+        </section>
+      </aside>
+      <main>
+        <section id="empty">
+          <h1>Agent registry</h1>
+          <p>The coordinator picks a temporary team from these agents for each objective. Choose a run, or start one.</p>
+          <div class="scroll"><table>
+            <thead><tr><th>Agent</th><th>Works by</th><th>Capability</th><th>What it does</th></tr></thead>
+            <tbody id="registry"></tbody>
+          </table></div>
+        </section>
+        <div id="run" hidden>
+          <section class="run-head">
+            <p id="kind" class="muted"></p>
+            <h1 id="title"></h1>
+            <p><span id="status" class="status"></span> <span id="usage" class="muted"></span></p>
+            <p id="next-step"></p>
+            <button id="cancel" type="button">Cancel run</button>
+            <button id="back" type="button">Agent registry</button>
+          </section>
+          <section>
+            <h2>Swarm progress</h2>
+            <ol id="tasks" class="steps"></ol>
+          </section>
+          <section id="result">
+            <h2 id="result-title">Result</h2>
+            <div id="outcome"></div>
+          </section>
+          <section id="decision-panel">
+            <h2>Your decision</h2>
+            <form id="review">
+              <fieldset class="switch">
+                <legend>Decision</legend>
+                <label><input type="radio" name="decision" value="approve" required> Approve</label>
+                <label><input type="radio" name="decision" value="reject"> Reject</label>
+                <label><input type="radio" name="decision" value="investigate"> Investigate further</label>
+              </fieldset>
+              <label>Reason<textarea id="comment" required maxlength="2000" rows="2"></textarea></label>
+              <button id="decide" class="primary">Record decision</button>
+              <p class="muted">Approval is a record. AetherForge never merges, deploys, or contacts anyone.</p>
+            </form>
+            <p id="saved-review"></p>
+            <button id="follow-up" type="button" class="primary" hidden>Start follow-up swarm</button>
+          </section>
+          <section>
+            <h2>Findings the agents exchanged</h2>
+            <div id="findings"></div>
+          </section>
+          <section>
+            <h2>Evidence</h2>
+            <div id="evidence"></div>
+          </section>
+          <section>
+            <h2>Model and tool calls</h2>
+            <div class="scroll"><table>
+              <thead><tr><th>Agent</th><th>Call</th><th>Result</th><th>Time</th><th>Tokens in / out</th></tr></thead>
+              <tbody id="calls"></tbody>
+            </table></div>
+          </section>
+          <section>
+            <details>
+              <summary>Audit trail (<span id="event-count">0</span> events)</summary>
+              <ol id="events"></ol>
+            </details>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

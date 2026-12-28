@@ -1,0 +1,92 @@
+{
+  "scope": "heldout_cases",
+  "model": "ollama/llama3.1:8b",
+  "verified_count": 6,
+  "run_count": 6,
+  "runs": [
+    {
+      "case_id": "slug",
+      "objective": "Links made from titles with punctuation look broken, like 'hello--world-'",
+      "verified": true,
+      "attempts": 2,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 5,
+      "rejected_model_answers": 0,
+      "input_tokens": 2042,
+      "output_tokens": 536,
+      "seconds": 22.6,
+      "issues": []
+    },
+    {
+      "case_id": "average",
+      "objective": "The chart of averages always stops one point too early",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 1075,
+      "output_tokens": 395,
+      "seconds": 11.0,
+      "issues": []
+    },
+    {
+      "case_id": "duration",
+      "objective": "A job set to 1h30m runs for only thirty minutes",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 1363,
+      "output_tokens": 382,
+      "seconds": 10.8,
+      "issues": []
+    },
+    {
+      "case_id": "rotate",
+      "objective": "Rotating a short list by a large number gives back the wrong order",
+      "verified": true,
+      "attempts": 3,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 5,
+      "rejected_model_answers": 0,
+      "input_tokens": 2334,
+      "output_tokens": 589,
+      "seconds": 18.4,
+      "issues": []
+    },
+    {
+      "case_id": "median",
+      "objective": "The median of four numbers is not the middle of them",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 1043,
+      "output_tokens": 414,
+      "seconds": 11.3,
+      "issues": []
+    },
+    {
+      "case_id": "streak",
+      "objective": "The best streak ignores the days up to today",
+      "verified": true,
+      "attempts": 1,
+      "status": "awaiting_review",
+      "advisory_verdict": "pass",
+      "model_calls": 3,
+      "rejected_model_answers": 0,
+      "input_tokens": 971,
+      "output_tokens": 330,
+      "seconds": 9.7,
+      "issues": []
+    }
+  ]
+}

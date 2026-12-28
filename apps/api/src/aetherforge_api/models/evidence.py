@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -32,7 +33,8 @@ class EvidenceRecord(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "kind IN ('source_reference', 'repository_tree')",
+            "kind IN ('source_reference', 'repository_tree', 'test_result', "
+            "'event', 'control', 'policy', 'vendor')",
             name="ck_evidence_kind_valid",
         ),
         CheckConstraint("length(trim(source_ref)) > 0", name="ck_evidence_source_nonblank"),
@@ -41,12 +43,15 @@ class EvidenceRecord(Base):
             "content_hash IS NULL OR content_hash ~ '^[0-9a-f]{64}$'",
             name="ck_evidence_hash_sha256",
         ),
+        UniqueConstraint("run_id", "citation_id", name="uq_evidence_run_citation"),
         Index("ix_evidence_run_created_at", "run_id", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     run_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
     task_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    # The short identifier agents cite, unique within a run.
+    citation_id: Mapped[str | None] = mapped_column(String(64))
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
     source_ref: Mapped[str] = mapped_column(Text, nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)

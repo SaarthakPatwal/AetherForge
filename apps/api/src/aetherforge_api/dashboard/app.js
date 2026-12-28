@@ -1,66 +1,288 @@
 "use strict";
 const el = id => document.getElementById(id);
-let selected = null, generation = 0, polling = false, mutating = false, liveEvents = null;
-const terminal = new Set(['completed','failed','cancelled','needs_investigation']);
-const message = text => { el('message').textContent = text; };
-function selectRun(id) {
-  if (liveEvents) { liveEvents.close(); liveEvents = null; }
-  selected = id; generation++;
-  el('comment').value = ''; el('decision').value = 'approve';
-  el('title').textContent = 'Loading run…'; el('status').textContent = '';
-  el('cancel').disabled = true; el('decide').disabled = true;
-  for (const panel of ['tasks','events','evidence','patches','tests','automated-reviews','saved-review']) el(panel).replaceChildren();
-  if (typeof EventSource !== 'undefined') {
-    liveEvents = new EventSource('/api/v1/runs/' + encodeURIComponent(id) + '/stream');
-    liveEvents.addEventListener('run-event', () => { if (selected === id && !mutating) details().catch(error => message(error.message)); });
-    liveEvents.onerror = () => { if (selected === id && liveEvents) message('Live updates disconnected; periodic refresh remains active.'); };
-  }
+const LIMITS = {max_duration_seconds: 300, max_retries: 3, max_tool_calls: 30};
+const TERMINAL = new Set(["completed", "failed", "cancelled", "needs_investigation"]);
+const STATUS = {
+  queued: ["Queued", "", "Waiting for the worker to pick this up."],
+  planning: ["Planning", "warn", "The coordinator is planning and assembling a team."],
+  executing: ["Working", "warn", "The swarm is working. This page updates by itself."],
+  awaiting_review: ["Needs your decision", "warn", "The swarm has finished. Check the result below, then record your decision."],
+  completed: ["Approved", "good", "You approved this result. Nothing was merged or deployed."],
+  failed: ["Closed without approval", "bad", "This result was rejected or the run could not continue."],
+  cancelled: ["Cancelled", "", "This run was cancelled."],
+  needs_investigation: ["Needs investigation", "bad", "The swarm could not finish this alone, or you asked for more work."],
+};
+const MODES = {model: "AI model", rules: "Rules", tool: "Tool"};
+const TASK = {completed: ["Done", "good"], failed: ["Failed", "bad"], running: ["Working", "warn"], assigned: ["Assigned", ""], ready: ["Waiting", ""], pending: ["Waiting", ""], blocked: ["Blocked", "bad"], cancelled: ["Cancelled", ""]};
+let selected = null, generation = 0, live = null, mutating = false, polling = false;
+let repairCases = [], riskCases = [];
+const agents = new Map();
+
+// All text from the API goes through textContent, so stored text is never run as HTML.
+function node(tag, text = "", className = "") {
+  const item = document.createElement(tag);
+  if (text !== "") item.textContent = text;
+  if (className) item.className = className;
+  return item;
 }
+function fill(id, items, emptyText) {
+  el(id).replaceChildren(...(items.length || !emptyText ? items : [node("p", emptyText, "muted")]));
+}
+const message = text => { el("message").textContent = text; };
+const guard = work => work().catch(error => message(error.message));
+
 async function api(path, options = {}) {
-  const response = await fetch('/api/v1' + path, {signal:AbortSignal.timeout(15000), headers:{'Content-Type':'application/json'}, ...options});
+  const response = await fetch("/api/v1" + path, {signal: AbortSignal.timeout(15000), headers: {"Content-Type": "application/json"}, ...options});
   let data;
-  try { data = await response.json(); } catch { throw new Error('Server returned an unreadable response (' + response.status + '). Please retry.'); }
-  if (!response.ok) throw new Error(data.message || 'Request failed: ' + response.status);
+  try { data = await response.json(); }
+  catch { throw new Error("The server returned an unreadable response (" + response.status + "). Try again."); }
+  if (!response.ok) throw new Error(data.message || "The request failed (" + response.status + ").");
   return data;
 }
-function show(id, records, format = x => JSON.stringify(x,null,2)) {
-  el(id).replaceChildren();
-  if (!records.length) el(id).textContent = 'No records yet.';
-  for (const record of records) { const pre = document.createElement('pre'); pre.textContent = format(record); el(id).append(pre); }
+const post = (path, body) => api(path, {method: "POST", ...(body ? {body: JSON.stringify(body)} : {})});
+
+function selectRun(id) {
+  if (live) live.close();
+  live = null; selected = id; generation++;
+  el("comment").value = "";
+  // Nothing is preselected, so a decision is always a deliberate choice.
+  for (const choice of el("review").elements.decision) choice.checked = false;
+  el("empty").hidden = id !== null;
+  el("run").hidden = id === null;
+  if (id === null) return;
+  el("title").textContent = "Loading…";
+  for (const part of ["kind", "status", "usage", "next-step", "tasks", "outcome", "findings", "evidence", "calls", "events", "saved-review"]) el(part).replaceChildren();
+  el("cancel").disabled = el("decide").disabled = true;
+  if (typeof EventSource === "undefined") return;
+  live = new EventSource("/api/v1/runs/" + encodeURIComponent(id) + "/stream");
+  live.addEventListener("run-event", () => { if (selected === id && !mutating) refreshSoon(); });
 }
+let pending = null;
+function refreshSoon() {
+  // A burst of events needs one refresh, not one per event.
+  if (pending === null) pending = setTimeout(() => { pending = null; guard(details); }, 250);
+}
+
 async function runs() {
-  const records = await api('/runs?limit=50'); el('runs').replaceChildren();
-  if (!records.length) el('runs').textContent = 'No runs yet.';
-  for (const run of records) { const button = document.createElement('button'); button.textContent = run.objective + ' · ' + run.status; button.onclick = () => { selectRun(run.id); details().catch(error => message(error.message)); }; el('runs').append(button); }
+  const records = await api("/runs?limit=30");
+  fill("runs", records.map(run => {
+    const button = node("button", run.objective);
+    button.type = "button";
+    button.setAttribute("aria-current", String(run.id === selected));
+    button.append(node("span", (run.workflow === "risk" ? "Risk" : "Repair") + " · " + (STATUS[run.status] || [run.status])[0]));
+    button.onclick = () => { selectRun(run.id); guard(async () => { await details(); await runs(); }); };
+    return button;
+  }), "No runs yet.");
+}
+
+function modeBadge(mode) { return node("span", MODES[mode] || mode, "mode " + mode); }
+
+function taskItems(tasks) {
+  const started = task => task.assignments[0]?.assigned_at || "9";
+  return [...tasks].sort((a, b) => started(a).localeCompare(started(b))).map(task => {
+    const item = node("li"), [label, tone] = TASK[task.status] || [task.status, ""];
+    const body = node("div");
+    body.append(node("strong", task.title));
+    for (const assignment of task.assignments) {
+      const agent = agents.get(assignment.agent_id), line = node("p");
+      line.append(node("span", (agent?.name || "Retired agent") + " "));
+      if (agent) line.append(modeBadge(agent.execution_mode));
+      if (assignment.status === "failed") line.append(node("span", " failed and was replaced or stopped", "bad"));
+      body.append(line);
+      if (assignment.selection_reason) body.append(node("p", "Why: " + assignment.selection_reason, "muted"));
+    }
+    item.append(node("span", label, "status " + tone), body);
+    return item;
+  });
+}
+
+function diffBlock(text) {
+  const block = node("pre");
+  for (const line of text.split("\n")) {
+    const kind = /^(\+\+\+|---)/.test(line) ? "" : line[0] === "+" ? "add" : line[0] === "-" ? "del" : "";
+    block.append(node("span", line + "\n", kind));
+  }
+  return block;
+}
+
+function listBlock(title, values) {
+  if (!values || !values.length) return [];
+  const list = node("ul");
+  list.append(...values.map(value => node("li", value)));
+  return [node("h3", title), list];
+}
+
+function repairOutcome(run, patches, tests, reviews, findings) {
+  const output = [];
+  const latest = patches.at(-1);
+  if (latest) {
+    const author = findings.filter(item => item.kind === "patch").at(-1);
+    if (author) {
+      const line = node("p", "Patch by " + author.agent_name + " ");
+      line.append(modeBadge(author.execution_mode));
+      if (author.execution_mode !== "model") line.append(" This patch was not written by an AI model.");
+      output.push(line);
+    }
+    output.push(node("p", latest.summary));
+    output.push(node("h3", patches.length > 1 ? "Latest proposed patch (attempt " + patches.length + ")" : "Proposed patch"), diffBlock(latest.diff));
+  }
+  const pair = node("div", "", "pair");
+  for (const test of tests.slice(-2)) {
+    const box = node("div"), passed = test.exit_code === 0;
+    box.append(node("h3", (test.phase === "baseline" ? "Before the patch: " : "After the patch: ") + (passed ? "checks pass" : "checks fail"), passed ? "good" : "bad"));
+    box.append(node("pre", test.output));
+    pair.append(box);
+  }
+  if (pair.childElementCount) output.push(pair);
+  for (const review of reviews.slice(-1)) {
+    output.push(node("h3", "Advisory review: " + (review.verdict === "pass" ? "no objection" : "concern raised")));
+    output.push(node("p", review.summary), node("p", review.reviewer_model + ". This review does not count as approval.", "cites"));
+  }
+  if (run.report) output.push(...listBlock("Problems along the way", run.report.issues));
+  return output;
+}
+
+function riskOutcome(report) {
+  if (!report) return [];
+  const output = [];
+  if (report.insight) output.push(node("p", report.insight));
+  if (report.confidence) output.push(node("p", "Severity: " + report.severity + " · Confidence: " + report.confidence, "status"));
+  output.push(...listBlock("Why this confidence", report.confidence_reasons));
+  output.push(...listBlock("Contradictions", (report.contradictions || []).map(item => item.statements.join(" But: ") + " (" + item.evidence_ids.join(", ") + ")")));
+  output.push(...listBlock("Claims the challenger disputes", report.unsupported_claims));
+  output.push(...listBlock("Open questions", report.open_questions));
+  output.push(...listBlock("Problems along the way", report.issues));
+  if (report.cited_evidence?.length) output.push(node("p", "Cites: " + report.cited_evidence.join(", "), "cites"));
+  return output;
 }
 async function details() {
   if (!selected) return;
-  const ticket = ++generation, path = '/runs/' + selected;
-  const [run,tasks,events,evidence,patches,tests,reviews] = await Promise.all([api(path),api(path+'/tasks'),api(path+'/events?limit=100'),api(path+'/evidence'),api(path+'/patch-proposals'),api(path+'/tests'),api(path+'/automated-reviews')]);
+  const ticket = ++generation, path = "/runs/" + selected;
+  const names = ["", "/tasks", "/events?limit=100", "/evidence", "/patch-proposals", "/tests", "/automated-reviews", "/findings", "/calls"];
+  const [run, tasks, firstEvents, evidence, patches, tests, reviews, findings, calls] = await Promise.all(names.map(name => api(path + name)));
+  const events = [...firstEvents];
+  while (events.length && events.length % 100 === 0) {
+    const page = await api(path + "/events?limit=100&after_sequence=" + events.at(-1).sequence);
+    if (!page.length) break;
+    events.push(...page);
+  }
+  const decided = events.some(event => event.event_type.startsWith("review."));
+  const review = decided ? await api(path + "/review") : null;
   if (ticket !== generation) return;
-  el('title').textContent = run.objective; el('status').textContent = run.status + ' · ' + run.id;
-  el('cancel').disabled = mutating || terminal.has(run.status); el('decide').disabled = mutating || run.status !== 'awaiting_review';
-  if (terminal.has(run.status) && liveEvents) { liveEvents.close(); liveEvents = null; }
-  show('tasks',tasks); show('events',events,x => x.sequence + ' · ' + x.event_type + '\n' + x.summary); show('evidence',evidence);
-  show('patches',patches,x => x.summary + '\n\n' + x.diff);
-  show('tests',tests,x => x.phase + ' · exit ' + x.exit_code + ' · ' + x.duration_ms + ' ms\n' + x.image_digest + '\n' + x.output);
-  show('automated-reviews',reviews,x => x.verdict + ' · ' + x.reviewer_model + '\n' + x.summary);
-  el('saved-review').textContent = '';
-  if (terminal.has(run.status)) { const response = await fetch('/api/v1'+path+'/review'); if (response.ok) { const review = await response.json(); if (ticket === generation) el('saved-review').textContent = review.decision + ': ' + review.comment; } }
+
+  const [label, tone, next] = STATUS[run.status] || [run.status, "", ""];
+  const tokens = calls.reduce((sum, call) => sum + call.input_tokens + call.output_tokens, 0);
+  el("kind").textContent = (run.workflow === "risk" ? "Risk investigation, fictional data" : "Code repair") + (run.parent_run_id ? " · follow-up run" : "");
+  el("title").textContent = run.objective;
+  el("status").textContent = label; el("status").className = "status " + tone;
+  el("usage").textContent = calls.length + " of " + run.max_tool_calls + " calls used" + (tokens ? " · " + tokens + " tokens" : "");
+  el("next-step").textContent = next;
+  el("cancel").hidden = TERMINAL.has(run.status);
+  el("cancel").disabled = mutating;
+  fill("tasks", taskItems(tasks), "No tasks yet.");
+  const outcome = run.workflow === "risk" ? riskOutcome(run.report) : repairOutcome(run, patches, tests, reviews, findings);
+  el("result-title").textContent = run.workflow === "risk" ? "Provisional insight" : "Patch and verification";
+  fill("outcome", outcome, "Nothing to show yet.");
+  fill("findings", findings.map(finding => {
+    const item = node("div", "", "item"), head = node("div");
+    head.append(node("strong", finding.agent_name + " "), modeBadge(finding.execution_mode), node("span", " " + finding.confidence + " confidence", "muted"));
+    item.append(head, node("p", finding.summary), node("p", "Cites: " + (finding.citations.join(", ") || "nothing"), "cites"));
+    return item;
+  }), "No findings yet.");
+  fill("evidence", evidence.map(record => {
+    const item = node("div", "", "item");
+    item.append(node("strong", record.citation_id || record.kind), node("p", record.summary), node("p", record.source_ref, "cites"));
+    return item;
+  }), "No evidence yet.");
+  fill("calls", calls.map(call => {
+    const row = node("tr");
+    row.append(node("td", call.agent_name), node("td", (call.kind === "model" ? "Model: " : "Tool: ") + call.name), node("td", (call.succeeded ? "OK" : "Failed") + (call.detail ? ", " + call.detail : ""), call.succeeded ? "" : "bad"),
+      node("td", call.duration_ms < 1000 ? call.duration_ms + " ms" : (call.duration_ms / 1000).toFixed(1) + " s"), node("td", call.kind === "model" ? call.input_tokens + " / " + call.output_tokens : "–"));
+    return row;
+  }));
+  const trail = events.filter(event => event.event_type !== "task.dependency_added");
+  el("event-count").textContent = trail.length;
+  fill("events", trail.map(event => node("li", event.summary)));
+  el("review").hidden = run.status !== "awaiting_review";
+  el("decide").disabled = mutating;
+  el("saved-review").textContent = review ? "You chose to " + ({approve: "approve", reject: "reject", investigate: "investigate further"})[review.decision] + ": " + review.comment : "";
+  el("follow-up").hidden = review?.decision !== "investigate";
+  el("decision-panel").hidden = run.status !== "awaiting_review" && !review;
+  if (TERMINAL.has(run.status) && live) { live.close(); live = null; }
 }
-el('create').onsubmit = async event => {
-  event.preventDefault(); el('submit').disabled = true;
-  try { const run = await api('/runs',{method:'POST',body:JSON.stringify({repository_id:el('repository').value,objective:el('objective').value,limits:{max_duration_seconds:180,max_retries:0,max_tool_calls:10}})}); selectRun(run.id); message('Run queued for the worker.'); await runs(); await details(); }
-  catch(error) { message(error.message); } finally { el('submit').disabled = false; }
+
+async function change(work, done) {
+  if (!selected || mutating) return;
+  mutating = true;
+  el("cancel").disabled = el("decide").disabled = el("follow-up").disabled = true;
+  try { await work(); message(done); }
+  catch (error) { message(error.message); }
+  finally { mutating = false; el("follow-up").disabled = false; await guard(async () => { await details(); await runs(); }); }
+}
+
+const workflow = () => el("create").elements.workflow.value;
+function syncForm() {
+  const risk = workflow() === "risk";
+  el("repair-fields").hidden = risk; el("risk-fields").hidden = !risk;
+  el("objective").required = !risk;
+  el("risk-signal").textContent = riskCases.find(item => item.id === el("risk-case").value)?.signal || "";
+  el("submit").disabled = risk ? !riskCases.length : !el("repository").options.length;
+}
+el("create").onchange = event => {
+  if (event.target.id === "repair-case") {
+    const chosen = repairCases.find(item => item.id === event.target.value);
+    if (chosen) el("objective").value = chosen.objective;
+  }
+  syncForm();
 };
-el('review').onsubmit = async event => {
-  event.preventDefault(); if (!selected || mutating) return; mutating = true; el('decide').disabled = true; el('cancel').disabled = true;
-  try { await api('/runs/'+selected+'/review',{method:'POST',body:JSON.stringify({decision:el('decision').value,comment:el('comment').value})}); message('Decision recorded.'); await details(); await runs(); }
-  catch(error) { message(error.message); }
-  finally { mutating = false; await details().catch(error => message(error.message)); }
+el("create").onsubmit = async event => {
+  event.preventDefault(); el("submit").disabled = true;
+  await guard(async () => {
+    const run = workflow() === "risk"
+      ? await post("/runs/risk", {case_id: el("risk-case").value, limits: LIMITS, ...(el("simulate").value ? {simulate_failure: el("simulate").value} : {})})
+      : await post("/runs", {repository_id: el("repository").value, objective: el("objective").value, limits: LIMITS, ...(el("repair-case").value ? {case_id: el("repair-case").value} : {})});
+    selectRun(run.id); message(""); await details(); await runs();
+  });
+  syncForm();
 };
-el('cancel').onclick = async () => { if (!selected || mutating || !confirm('Cancel this run?')) return; mutating = true; el('cancel').disabled = true; el('decide').disabled = true; try { await api('/runs/'+selected+'/cancel',{method:'POST'}); await runs(); message('Run cancelled.'); } catch(error) { message(error.message); } finally { mutating = false; await details().catch(error => message(error.message)); } };
-el('refresh').onclick = () => runs().then(details).catch(error => message(error.message));
-async function start() { const repos = await api('/repositories'); for (const repo of repos) { const option = document.createElement('option'); option.value = repo.id; option.textContent = repo.display_name; el('repository').append(option); } el('submit').disabled = !repos.length; if (!repos.length) message('No enrolled repositories. Configure and seed the local demo first.'); await runs(); }
-start().catch(error => message(error.message));
-setInterval(async () => { if (polling || document.hidden || !selected) return; polling = true; try { await details(); } catch(error) { message(error.message); } finally { polling = false; } },5000);
+el("review").onsubmit = event => {
+  event.preventDefault();
+  change(() => post("/runs/" + selected + "/review", {decision: el("review").elements.decision.value, comment: el("comment").value}), "Decision recorded.");
+};
+el("cancel").onclick = () => { if (confirm("Cancel this run?")) change(() => post("/runs/" + selected + "/cancel"), "Run cancelled."); };
+el("follow-up").onclick = () => change(async () => { const run = await post("/runs/" + selected + "/follow-up"); selectRun(run.id); }, "Follow-up swarm queued.");
+el("back").onclick = () => { selectRun(null); guard(runs); };
+el("refresh").onclick = () => guard(async () => { await runs(); await details(); showRuntime(await api("/runtime")); });
+
+function options(id, items, first) {
+  el(id).replaceChildren(...[...(first ? [["", first]] : []), ...items].map(([value, text]) => { const option = node("option", text); option.value = value; return option; }));
+}
+function showRuntime(runtime) {
+  const model = runtime.model_provider === "none" ? "no AI model, rule-based agents only" : runtime.model_provider + " " + runtime.model_name + (runtime.model_is_local ? " (on this computer)" : runtime.source_may_leave_machine ? " (hosted, may receive source)" : " (hosted, never sees source)");
+  const router = runtime.router_ready ? "fine-tuned adapter" : runtime.router_configured ? "keyword rules (adapter offline)" : "keyword rules";
+  el("runtime").textContent = "Model: " + model + " · Risk routing: " + router;
+}
+
+async function start() {
+  const [repositories, runtime, cards, repair, risk] = await Promise.all(["/repositories", "/runtime", "/agents", "/repair-cases", "/risk-cases"].map(path => api(path)));
+  repairCases = repair; riskCases = risk;
+  for (const card of cards) agents.set(card.id, card);
+  showRuntime(runtime);
+  options("repository", repositories.map(item => [item.id, item.display_name]));
+  options("repair-case", repair.map(item => [item.id, item.title]), "Match from my objective");
+  options("risk-case", risk.map(item => [item.id, item.title]));
+  fill("registry", [...cards].sort((a, b) => a.capabilities[0].localeCompare(b.capabilities[0])).map(card => {
+    const row = node("tr"), mode = node("td");
+    mode.append(modeBadge(card.execution_mode));
+    row.append(node("td", card.name), mode, node("td", card.capabilities.join(", ")), node("td", card.description));
+    return row;
+  }));
+  syncForm();
+  if (!repositories.length) message("No repository is enrolled. Run the seed command from the README first.");
+  await runs();
+}
+guard(start);
+setInterval(async () => {
+  if (polling || document.hidden || mutating || !selected || !live) return;
+  polling = true; await guard(details); polling = false;
+}, 5000);

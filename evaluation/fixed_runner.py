@@ -1,15 +1,48 @@
-"""Minimal HTTP boundary for the bundled pagination verifier only."""
+"""HTTP boundary that verifies recorded reference fixes inside its own locked container.
 
-import hashlib
+A caller names a case and the hash of its recorded fix. It can never send code, so a
+hosted worker without Docker access cannot use this service to execute model output.
+"""
+
 import json
+import re
 import subprocess
-import sys
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import cast
+
+from aetherforge_core.repair.cases import load_repair_cases, read_source, source_hash
+from aetherforge_core.repair.sandbox import SandboxError, verify_patch
 
 ROOT = Path(__file__).resolve().parent.parent
-TARGET = ROOT / "evaluation/pagination_repair/pages.py"
-EXPECTED_SOURCE_HASH = "72c8862250d7594c531bdba3ae9148216b7db9f7fd6aa8f5a618eaea3e86bd6e"
+_MAX_BODY = 512
+
+
+class RequestRejected(ValueError):
+    """The request does not name a recorded fix."""
+
+
+def verify_recorded_fix(body: bytes) -> dict[str, object]:
+    """Resolve a request to a bundled diff and return its before-and-after evidence."""
+    try:
+        raw: object = json.loads(body)
+    except ValueError:
+        raise RequestRejected from None
+    if not isinstance(raw, dict):
+        raise RequestRejected
+    request = cast(dict[str, object], raw)
+    diff_hash = request.get("diff_hash")
+    if request.keys() != {"case_id", "diff_hash"} or not isinstance(diff_hash, str):
+        raise RequestRejected
+    if re.fullmatch(r"[0-9a-f]{64}", diff_hash) is None:
+        raise RequestRejected
+    for case in load_repair_cases(ROOT):
+        if case.id == request["case_id"] and case.reference_diff is not None:
+            diff = read_source(ROOT, case.reference_diff)
+            if source_hash(diff) == diff_hash:
+                return asdict(verify_patch(ROOT, case, diff))
+    raise RequestRejected
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -20,33 +53,18 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(200, {"status": "ok"})
 
     def do_POST(self) -> None:
-        if self.path != "/verify/pagination":
+        if self.path != "/verify":
             self.send_error(404)
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 1 <= size <= 256:
-                raise ValueError("Invalid request length.")
-            request = json.loads(self.rfile.read(size))
-            actual_hash = hashlib.sha256(TARGET.read_bytes()).hexdigest()
-            if actual_hash != EXPECTED_SOURCE_HASH or request != {
-                "source_hash": EXPECTED_SOURCE_HASH
-            }:
-                raise ValueError("Inspected source did not match the fixed fixture.")
-        except ValueError, OSError, json.JSONDecodeError:
-            self.respond(400, {"error": "Invalid fixed-fixture request."})
-            return
-        try:
-            result = subprocess.run(
-                [sys.executable, str(ROOT / "evaluation/verify_pagination_repair.py")],
-                cwd=ROOT,
-                capture_output=True,
-                timeout=90,
-                check=True,
-            )
-            self.respond(200, json.loads(result.stdout))
-        except subprocess.SubprocessError, ValueError:
-            self.respond(500, {"error": "Fixed-fixture verification failed."})
+            if not 1 <= size <= _MAX_BODY:
+                raise RequestRejected
+            self.respond(200, verify_recorded_fix(self.rfile.read(size)))
+        except SandboxError, OSError, subprocess.SubprocessError:
+            self.respond(500, {"error": "Verification failed."})
+        except ValueError:
+            self.respond(400, {"error": "Only recorded reference fixes can be verified."})
 
     def respond(self, status: int, data: dict[str, object]) -> None:
         body = json.dumps(data).encode("utf-8")

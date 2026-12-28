@@ -1,47 +1,100 @@
-# Synthetic adapter experiment
+# The fine-tuned risk router
 
-This is a narrow supervised-learning experiment for **risk capability selection and approved-evidence routing**. It does not train a general repair agent or produce real risk advice. The 48 fictional examples are written by this project and generated with `training/prepare.py`: 32 training, 8 validation, and 8 held-out test rows. Whole case families stay in one split. `training/data/manifest.json` records the rows, families, and SHA-256 of each split.
+This folder trains and measures a small model with one job: **read a fictional risk signal and its records, and name the specialists the case needs** (incident, policy, control, third-party). The AetherForge worker can use it when it assembles a risk swarm.
 
-From the repository root, regenerate the checked-in data with:
+The adapter only proposes. The coordinator checks the answer, the registry decides which agents can run, and keyword rules take over if the adapter is offline or gives an invalid answer.
 
-```powershell
-$env:PYTHONPATH = ".;packages/aetherforge_core/src"
-uv run python -m training.prepare --output-dir training/data
-```
+## Why this task
 
-Each JSONL row contains a system instruction, a synthetic case, and a JSON target with four capabilities, approved evidence IDs, and the review status. The generator rejects duplicate IDs, family leakage, invalid capability labels, incorrect statuses, and targets citing unapproved evidence. These templated examples test the training pipeline; their small size and similar wording make them unsuitable as evidence of real-world model performance.
+Choosing a team from plain text is a real decision in the product, and it can be measured against the keyword rules already in use. An earlier adapter in this project was given the scenario's label in its input, so it learned a lookup table. That adapter and its reports were removed.
 
-`training/benchmark.py` accepts one prediction per held-out ID, checks the split hash, and reports schema validity, team match, citation match, authorized citations, status match, and fully correct rows separately. Base and adapter predictions must use the same `test.jsonl` and inference budget. A prediction file is JSONL with `{"id":"ledger-sync-0","output":"{...model JSON...}"}` per row. Run:
+## Results
 
-```powershell
-python -m training.benchmark --split test --predictions training/outputs/base_predictions.jsonl --output training/outputs/base_report.json
-python -m training.benchmark --split test --predictions training/outputs/adapter_predictions.jsonl --output training/outputs/adapter_report.json
-```
+| Held-out set | System | Exact team | F1 | Valid answers |
+| --- | --- | ---: | ---: | ---: |
+| Test, 120 cases | Keyword rules | 7% | 0.22 | 100% |
+| | Base model | 5% | 0.31 | 93% |
+| | **Fine-tuned adapter** | **61%** | **0.88** | **100%** |
+| Handwritten challenge, 24 cases | Keyword rules | 13% | 0.31 | 100% |
+| | Base model | 8% | 0.16 | 46% |
+| | **Fine-tuned adapter** | **67%** | **0.82** | **100%** |
 
-The local experiment used [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) at revision `7ae557604adf67be50417f59c2c2f167def9a775` (Apache 2.0 model license). It used a separate Python 3.13 environment, CUDA PyTorch 2.9.1, Transformers 4.57.6, PEFT 0.22.0, and an RTX 4060 Laptop GPU. The project application still uses Python 3.14. The selected adapter trained for 80 optimizer steps; the earlier 24-step trial was selected against on validation only. Model weights, local dependencies, and intermediate predictions stay ignored under `training/.model/`, `training/.venv/`, and `training/outputs/`.
+*Exact team* means every needed specialist and no other. *F1* gives credit for partly correct teams. The adapter is far better than both alternatives and still gets the exact team wrong in about a third of cases. On the challenge set it missed 9 needed specialists and added 4 unneeded ones.
 
-| Held-out synthetic test, 8 cases | Base | 80-step adapter |
-| --- | ---: | ---: |
-| Schema-valid output | 0/8 | 8/8 |
-| Correct four-agent team | 0/8 | 8/8 |
-| Exact approved citations | 0/8 | 8/8 |
-| Fully correct | 0/8 | 8/8 |
+Validation by epoch: F1 0.83, 0.92, and 0.93, so epoch 3 was selected. Training took 209 seconds on an RTX 4060 Laptop GPU. Predictions and reports are in `reports/`.
 
-The versioned [adapter](artifacts/routing_lora/), [predictions and reports](reports/), and split hashes support reproduction. The packaged adapter weighs about 2.2 MB and requires the separate pinned base model. Its packaged validation output matched the original checkpoint. **Limitations:** The task and data are tiny and templated. The 80-step adapter cited unapproved evidence in 1 of 8 validation cases, despite its held-out test score. The base model's malformed outputs count as failures, not as observed unsafe citations. No real enterprise risk performance, generalization, or production safety is established. The application must enforce evidence authorization regardless of model output.
+## Data
 
-To reproduce the local experiment on a CUDA-capable Windows machine from the repository root:
+| Split | Cases | Source |
+| --- | ---: | --- |
+| Train | 960 | Generated from sentence templates |
+| Validation | 80 | Different templates and business areas |
+| Test | 120 | Different templates and business areas again |
+| Challenge | 24 | Written by hand before the adapter was trained |
+
+No template or business area appears in two splits, so memorized wording cannot raise a test score. Many cases mention a subject only to rule it out ("the supplier reported no problems"), which keyword matching gets wrong. `data/manifest.json` stores the hash of each generated split, and the benchmark refuses changed data.
+
+**Everything is fictional and written by one project**, including the challenge set. The results do not show performance on real risk events.
+
+## Method
+
+- Base: Qwen2.5-0.5B-Instruct (Apache-2.0) at a pinned revision.
+- LoRA: rank 16, alpha 32, on the four attention projections; learning rate 2e-4; effective batch 8; seed 42.
+- Only the answer tokens are trained.
+- Three epochs were run and **validation chose the epoch**. Test and challenge were scored once, afterwards.
+- Base and adapter get the same prompt and the same output budget. An answer that does not match the schema scores zero.
+- An earlier, smaller attempt (480 rows, rank 8) was replaced after its validation results, before the test or challenge set was opened.
+
+## Reproduce
+
+You need an NVIDIA GPU with about 4 GB free and a separate Python 3.13 environment. Run everything from the repository root.
 
 ```powershell
 uv venv training/.venv --python 3.13
-uv pip install --python training/.venv/Scripts/python.exe torch==2.9.1 --index-url https://download.pytorch.org/whl/cu128
-uv pip install --python training/.venv/Scripts/python.exe -r training/requirements.txt
-training/.venv/Scripts/python.exe -m training.download_model
-training/.venv/Scripts/python.exe -m training.train_adapter --max-steps 80 --output-dir training/outputs/adapter_80
-training/.venv/Scripts/python.exe -m training.generate_predictions --split test --mode base --output training/outputs/base_test.jsonl
-training/.venv/Scripts/python.exe -m training.generate_predictions --split test --mode adapter --adapter-dir training/outputs/adapter_80 --output training/outputs/adapter_test.jsonl
-$env:PYTHONPATH = ".;packages/aetherforge_core/src"
-uv run python -m training.benchmark --split test --predictions training/outputs/base_test.jsonl
-uv run python -m training.benchmark --split test --predictions training/outputs/adapter_test.jsonl
 ```
 
-Use the validation split for selection and run the test comparison once. Training an adapter does not grant it authority to recruit agents or access evidence; the deterministic coordinator remains the control boundary.
+```powershell
+uv pip install --python training/.venv/Scripts/python.exe torch==2.9.1 --index-url https://download.pytorch.org/whl/cu128
+```
+
+```powershell
+uv pip install --python training/.venv/Scripts/python.exe -r training/requirements.txt
+```
+
+```powershell
+$env:PYTHONPATH = ".;packages/aetherforge_core/src"
+```
+
+```powershell
+training/.venv/Scripts/python.exe -m training.download_model
+```
+
+```powershell
+training/.venv/Scripts/python.exe -m training.prepare
+```
+
+```powershell
+training/.venv/Scripts/python.exe -m training.train_adapter --epochs 3 --output-dir training/outputs/routing
+```
+
+Score each checkpoint on validation, then package the best one:
+
+```powershell
+training/.venv/Scripts/python.exe -m training.generate_predictions --split validation --adapter-dir training/outputs/routing/checkpoint-360 --output-dir training/outputs/validation
+```
+
+```powershell
+training/.venv/Scripts/python.exe -m training.benchmark --split validation --adapter training/outputs/validation/adapter_validation_predictions.jsonl
+```
+
+```powershell
+training/.venv/Scripts/python.exe -m training.package_adapter --source training/outputs/routing/checkpoint-360
+```
+
+## Use it in the application
+
+```powershell
+training/.venv/Scripts/python.exe -m training.serve_router
+```
+
+Set `AETHERFORGE_ROUTER_URL=http://127.0.0.1:8011` in `.env` and restart the worker. The audit trail then names the adapter in each routing decision.

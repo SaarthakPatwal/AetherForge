@@ -52,7 +52,7 @@ def create_task(
         owner_id=owner_id,
         run_id=run_id,
         event_type="task.created",
-        summary="A planning task was created.",
+        summary=f"Task created: {task.title} (needs {', '.join(task.required_capabilities)}).",
     )
     return record
 
@@ -118,6 +118,8 @@ def assign_task_to_agent(
     owner_id: UUID,
     run_id: UUID,
     assignment: TaskAssignment,
+    selection_reason: str = "",
+    summary: str = "A registered agent version was assigned to a task.",
 ) -> TaskAssignmentRecord:
     """Assign a pending task to an active agent version with matching capabilities."""
     run = _get_owned_run(session, owner_id=owner_id, run_id=run_id, lock=True)
@@ -153,6 +155,7 @@ def assign_task_to_agent(
         agent_id=agent.id,
         agent_version=agent.version,
         status="assigned",
+        selection_reason=selection_reason,
     )
     task.status = "assigned"
     session.add(record)
@@ -162,7 +165,7 @@ def assign_task_to_agent(
         owner_id=owner_id,
         run_id=run_id,
         event_type="task.assigned",
-        summary="A registered agent version was assigned to a task.",
+        summary=summary,
     )
     return record
 

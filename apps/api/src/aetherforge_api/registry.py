@@ -1,13 +1,13 @@
 """Database operations for the versioned agent registry."""
 
-from collections.abc import Sequence
+from typing import cast
 from uuid import UUID
 
-from aetherforge_core.domain.agent_card import AgentCard
-from sqlalchemy import select
+from aetherforge_core.domain.agent_card import AgentCard, ExecutionMode
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from aetherforge_api.models import AgentCardRecord
+from aetherforge_api.models import AgentCardRecord, RunRecord, TaskAssignmentRecord
 
 
 def register_agent(session: Session, agent_card: AgentCard) -> AgentCard:
@@ -22,6 +22,11 @@ def register_agent(session: Session, agent_card: AgentCard) -> AgentCard:
         version=agent_card.version,
         capabilities=list(agent_card.capabilities),
         allowed_tools=list(agent_card.allowed_tools),
+        input_schema={"kinds": list(agent_card.input_kinds)},
+        output_schema={"kind": agent_card.output_kind},
+        authorization_scopes=list(agent_card.authorization_scopes),
+        description=agent_card.description,
+        execution_mode=agent_card.execution_mode.value,
     )
     session.add(record)
     session.flush()
@@ -75,26 +80,40 @@ def list_active_agents_for_capability(
     return tuple(_to_domain(record) for record in records)
 
 
-def select_available_agent_for_capabilities(
-    session: Session,
-    required_capabilities: Sequence[str],
-) -> AgentCard | None:
-    """Choose the first active, available agent satisfying every capability."""
-    if not required_capabilities or any(not item.strip() for item in required_capabilities):
-        raise ValueError("At least one nonblank required capability is needed.")
-
-    statement = (
-        select(AgentCardRecord)
-        .where(
-            AgentCardRecord.active.is_(True),
-            AgentCardRecord.availability == "available",
-            AgentCardRecord.capabilities.contains(list(required_capabilities)),
+def available_agent_ids(session: Session, *, scope: str) -> frozenset[UUID]:
+    """Return agents that are active, available, and authorized for a workflow."""
+    return frozenset(
+        session.scalars(
+            select(AgentCardRecord.id).where(
+                AgentCardRecord.active.is_(True),
+                AgentCardRecord.availability == "available",
+                AgentCardRecord.authorization_scopes.contains([scope]),
+            )
         )
-        .order_by(AgentCardRecord.name, AgentCardRecord.version, AgentCardRecord.id)
-        .limit(1)
     )
-    record = session.scalar(statement)
-    return _to_domain(record) if record is not None else None
+
+
+def completion_rates(session: Session) -> dict[UUID, float]:
+    """Estimate each agent's reliability from finished work, smoothed toward one half.
+
+    Rehearsed failures are excluded so demonstrations do not harm an agent's record.
+    """
+    rows = session.execute(
+        select(TaskAssignmentRecord.agent_id, TaskAssignmentRecord.status, func.count())
+        .join(RunRecord, TaskAssignmentRecord.run_id == RunRecord.id)
+        .where(
+            TaskAssignmentRecord.status.in_(["completed", "failed"]),
+            ~RunRecord.options.has_key("simulate_failure"),
+        )
+        .group_by(TaskAssignmentRecord.agent_id, TaskAssignmentRecord.status)
+    )
+    counts: dict[UUID, dict[str, int]] = {}
+    for agent_id, status, count in rows:
+        counts.setdefault(agent_id, {})[status] = count
+    return {
+        agent_id: (item.get("completed", 0) + 1) / (sum(item.values()) + 2)
+        for agent_id, item in counts.items()
+    }
 
 
 def deactivate_agent(session: Session, agent_id: UUID) -> bool:
@@ -116,4 +135,9 @@ def _to_domain(record: AgentCardRecord) -> AgentCard:
         version=record.version,
         capabilities=tuple(record.capabilities),
         allowed_tools=tuple(record.allowed_tools),
+        description=record.description,
+        input_kinds=tuple(cast(list[str], (record.input_schema or {}).get("kinds", []))),
+        output_kind=str((record.output_schema or {}).get("kind", "finding")),
+        authorization_scopes=tuple(record.authorization_scopes),
+        execution_mode=ExecutionMode(record.execution_mode),
     )

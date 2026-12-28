@@ -6,7 +6,8 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from aetherforge_api.models import RunRecord, TaskAssignmentRecord, TaskRecord, UserRecord
+from aetherforge_api.models import RunRecord, UserRecord
+from aetherforge_api.run_journal import cancel_open_work
 from aetherforge_api.run_store import append_run_event
 
 
@@ -52,31 +53,16 @@ def expire_worker_run(session: Session, *, owner_id: UUID, run_id: UUID) -> bool
     )
     if run is None or run.status not in {"planning", "executing"}:
         return False
-    now = datetime.now(UTC)
-    for task in session.scalars(
-        select(TaskRecord).where(
-            TaskRecord.run_id == run_id,
-            TaskRecord.status.in_(["pending", "assigned", "running", "blocked"]),
-        )
-    ):
-        task.status = "cancelled"
-    for assignment in session.scalars(
-        select(TaskAssignmentRecord).where(
-            TaskAssignmentRecord.run_id == run_id,
-            TaskAssignmentRecord.status == "assigned",
-        )
-    ):
-        assignment.status = "cancelled"
-        assignment.ended_at = now
+    cancel_open_work(session, run_id)
     run.status = "failed"
-    run.ended_at = now
+    run.ended_at = datetime.now(UTC)
     session.flush()
     event = append_run_event(
         session,
         owner_id=owner_id,
         run_id=run_id,
         event_type="run.timed_out",
-        summary="The worker exceeded the run duration limit.",
+        summary="The worker exceeded the run duration limit; the swarm was dissolved.",
     )
     if event is None:
         raise RuntimeError("Run disappeared before its timeout event was recorded.")

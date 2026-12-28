@@ -1,23 +1,45 @@
 [
   {
     "id": "synthetic-incident-001",
-    "scenario": "incident",
-    "signal": "Repeated overnight batch failures in the fictional North region",
+    "title": "Overnight batch failures",
+    "signal": "Repeated overnight batch failures in the fictional North region may have delayed account statements.",
     "evidence": [
-      {"id": "inc-event-1", "kind": "event", "statement": "Synthetic monitor recorded three failed batches in North region."},
-      {"id": "inc-control-1", "kind": "control", "statement": "Synthetic retry control succeeded on the fourth attempt."},
-      {"id": "inc-challenge-1", "kind": "challenge", "statement": "Synthetic South region logs show no matching failure; enterprise-wide impact is unsupported."},
-      {"id": "inc-unapproved-1", "kind": "event", "statement": "Unreviewed note alleges a wider outage.", "approved": false}
+      {"id": "inc-event-1", "kind": "event", "source": "Fictional batch monitor", "statement": "The North region statement batch failed three times between 01:10 and 02:40."},
+      {"id": "inc-event-2", "kind": "event", "source": "Fictional service desk", "statement": "Eleven North region users reported missing statements before 09:00."},
+      {"id": "inc-control-1", "kind": "control", "source": "Fictional control library", "statement": "The automatic retry control completed the batch on its fourth attempt at 03:05."},
+      {"id": "inc-event-3", "kind": "event", "source": "Fictional delivery log", "statement": "The delivery log records every North region statement as delivered by 03:30.", "contradicts": ["inc-event-2"]},
+      {"id": "inc-unapproved-1", "kind": "event", "source": "Unreviewed chat note", "statement": "An unreviewed note alleges a wider outage across all regions.", "approved": false}
+    ],
+    "relationships": [
+      {"subject": "Statement Batch", "relation": "runs on", "object": "Ledger Scheduler", "evidence_id": "inc-event-1"},
+      {"subject": "Retry Control", "relation": "protects", "object": "Statement Batch", "evidence_id": "inc-control-1"}
     ]
   },
   {
     "id": "synthetic-policy-001",
-    "scenario": "policy",
-    "signal": "A fictional access review appears overdue",
+    "title": "Overdue access review",
+    "signal": "A fictional quarterly access review appears overdue for one team.",
     "evidence": [
-      {"id": "pol-policy-1", "kind": "policy", "statement": "Synthetic policy calls for a quarterly access review."},
-      {"id": "pol-event-1", "kind": "event", "statement": "Synthetic review tracker lists one team as overdue."},
-      {"id": "pol-challenge-1", "kind": "challenge", "statement": "Synthetic tracker shows other teams completed reviews; the gap is limited to one team."}
+      {"id": "pol-policy-1", "kind": "policy", "source": "Fictional access policy", "statement": "Managers must attest to privileged access every quarter."},
+      {"id": "pol-event-1", "kind": "event", "source": "Fictional review tracker", "statement": "The Atlas team attestation is 26 days past its due date."},
+      {"id": "pol-event-2", "kind": "event", "source": "Fictional review tracker export", "statement": "All other teams completed their attestation on time."}
+    ]
+  },
+  {
+    "id": "synthetic-vendor-001",
+    "title": "Supplier-linked payment delays",
+    "signal": "Fictional outgoing payments slowed sharply after a supplier changed its message gateway.",
+    "evidence": [
+      {"id": "ven-event-1", "kind": "event", "source": "Fictional payment monitor", "statement": "Median outgoing payment time rose from 4 to 31 minutes on Tuesday."},
+      {"id": "ven-vendor-1", "kind": "vendor", "source": "Fictional supplier notice", "statement": "Supplier Northwind Relay states that its gateway change caused no degradation."},
+      {"id": "ven-vendor-2", "kind": "vendor", "source": "Fictional supplier status feed", "statement": "The Northwind Relay status feed shows elevated gateway errors for six hours on Tuesday.", "contradicts": ["ven-vendor-1"]},
+      {"id": "ven-control-1", "kind": "control", "source": "Fictional control library", "statement": "The latency alert fired 95 minutes after the slowdown began; its target is 15 minutes."},
+      {"id": "ven-policy-1", "kind": "policy", "source": "Fictional supplier policy", "statement": "Suppliers must give ten working days of notice before changing a critical interface."}
+    ],
+    "relationships": [
+      {"subject": "Outgoing Payments", "relation": "depends on", "object": "Payment Router", "evidence_id": "ven-event-1"},
+      {"subject": "Payment Router", "relation": "sends through", "object": "Northwind Relay gateway", "evidence_id": "ven-vendor-2"},
+      {"subject": "Latency Alert", "relation": "monitors", "object": "Payment Router", "evidence_id": "ven-control-1"}
     ]
   }
 ]

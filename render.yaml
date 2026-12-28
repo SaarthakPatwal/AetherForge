@@ -1,7 +1,0 @@
-services:
-  - type: web
-    name: aetherforge-demo
-    runtime: docker
-    plan: free
-    dockerfilePath: ./Dockerfile.demo
-    healthCheckPath: /health

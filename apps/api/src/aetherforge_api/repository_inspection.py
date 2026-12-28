@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import dataclass
 from http.client import HTTPMessage
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import IO, Protocol, cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
@@ -19,7 +19,9 @@ from urllib.request import (
 from uuid import UUID, uuid4
 
 from aetherforge_core.domain.evidence import Evidence
+from aetherforge_core.repair.cases import RepairCase, read_source, source_hash
 
+BUNDLED_REPOSITORY_ID = "0"
 _API_ROOT = "https://api.github.com"
 _API_VERSION = "2022-11-28"
 _MAX_JSON_BYTES = 8 * 1024 * 1024
@@ -81,7 +83,14 @@ class JsonTransport(Protocol):
 class RepositoryReader(Protocol):
     """Read bounded text files from an allowlisted repository revision."""
 
-    def inspect(self, *, provider_repo_id: str, ref: str, objective: str) -> RepositorySnapshot:
+    def inspect(
+        self,
+        *,
+        provider_repo_id: str,
+        ref: str,
+        objective: str,
+        required_path: str | None = None,
+    ) -> RepositorySnapshot:
         """Return a pinned snapshot without executing or persisting source text."""
         ...
 
@@ -190,7 +199,14 @@ class GitHubRepositoryReader:
     def __init__(self, transport: JsonTransport | None = None) -> None:
         self._transport = transport or GitHubJsonTransport()
 
-    def inspect(self, *, provider_repo_id: str, ref: str, objective: str) -> RepositorySnapshot:
+    def inspect(
+        self,
+        *,
+        provider_repo_id: str,
+        ref: str,
+        objective: str,
+        required_path: str | None = None,
+    ) -> RepositorySnapshot:
         """Read a small, relevant file set at a resolved immutable commit SHA."""
         if not provider_repo_id.isdecimal() or not ref.strip():
             raise RepositoryReadError("Repository identity or revision is invalid.")
@@ -221,7 +237,7 @@ class GitHubRepositoryReader:
         if len(tree_entries) > _MAX_TREE_ENTRIES:
             raise RepositoryReadError("Repository tree is invalid or exceeds the inspection limit.")
 
-        candidates = self._select_files(tree_entries, objective)
+        candidates = self._select_files(tree_entries, objective, required_path)
         files: list[RepositoryFile] = []
         total_bytes = 0
         for entry in candidates:
@@ -274,6 +290,7 @@ class GitHubRepositoryReader:
         self,
         tree_value: list[object],
         objective: str,
+        required_path: str | None = None,
     ) -> list[dict[str, object]]:
         """Rank source/config/documentation paths while excluding secret-like files."""
         keywords = _objective_keywords(objective)
@@ -296,9 +313,42 @@ class GitHubRepositoryReader:
                 score += 4
             if PurePosixPath(path).name.lower() in {"readme.md", "pyproject.toml"}:
                 score += 5
+            if path == required_path:
+                score += 1000
             ranked.append((score, path, entry))
         ranked.sort(key=lambda item: (-item[0], item[1]))
         return [entry for _, _, entry in ranked[:_MAX_SOURCE_FILES]]
+
+
+class BundledRepositoryReader:
+    """Read the approved case targets shipped with AetherForge, without a network."""
+
+    def __init__(self, root: Path, cases: tuple[RepairCase, ...]) -> None:
+        self._root = root
+        self._cases = cases
+
+    def inspect(
+        self,
+        *,
+        provider_repo_id: str,
+        ref: str,
+        objective: str,
+        required_path: str | None = None,
+    ) -> RepositorySnapshot:
+        """Return only target files; held-out checks and recorded fixes are never read."""
+        del objective, required_path
+        if provider_repo_id != BUNDLED_REPOSITORY_ID:
+            raise RepositoryReadError("Unknown bundled repository.")
+        files: list[RepositoryFile] = []
+        for case in self._cases:
+            content = read_source(self._root, case.target)
+            digest = source_hash(content)
+            files.append(RepositoryFile(case.target, digest, digest, content))
+        # A content hash plays the role of an immutable commit for bundled files.
+        revision = source_hash("\n".join(f"{item.path} {item.content_hash}" for item in files))
+        return RepositorySnapshot(
+            "aetherforge/bundled-cases", revision, ref, len(files), tuple(files)
+        )
 
 
 def build_evidence_drafts(

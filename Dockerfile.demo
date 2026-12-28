@@ -11,13 +11,10 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project && rm -rf /tmp/uv-cache
 
 # Ship only the fictional data, risk agents, HTTP routes, and browser assets.
-COPY packages/aetherforge_core/src/aetherforge_core/__init__.py \
-     packages/aetherforge_core/src/aetherforge_core/risk_catalog.py \
-     packages/aetherforge_core/src/aetherforge_core/risk_demo.py \
-     ./packages/aetherforge_core/src/aetherforge_core/
-COPY packages/aetherforge_core/src/aetherforge_core/domain/__init__.py \
-     packages/aetherforge_core/src/aetherforge_core/domain/agent_card.py \
-     ./packages/aetherforge_core/src/aetherforge_core/domain/
+COPY packages/aetherforge_core/src/aetherforge_core/__init__.py ./packages/aetherforge_core/src/aetherforge_core/
+COPY packages/aetherforge_core/src/aetherforge_core/domain ./packages/aetherforge_core/src/aetherforge_core/domain
+COPY packages/aetherforge_core/src/aetherforge_core/swarm ./packages/aetherforge_core/src/aetherforge_core/swarm
+COPY packages/aetherforge_core/src/aetherforge_core/risk ./packages/aetherforge_core/src/aetherforge_core/risk
 COPY apps/api/src/aetherforge_api/__init__.py \
      apps/api/src/aetherforge_api/public_demo.py \
      ./apps/api/src/aetherforge_api/

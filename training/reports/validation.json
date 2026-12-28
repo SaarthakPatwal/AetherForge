@@ -1,0 +1,33 @@
+{
+  "split": "validation",
+  "cases": 80,
+  "sha256": "ae1e5f1d83dfb8dc9f2284caef7f85c42f5be0c6d0990345c6a5f8bef2cd82f4",
+  "systems": {
+    "keyword_rules": {
+      "valid_schema": 1.0,
+      "exact_team": 0.2125,
+      "micro_f1": 0.6202,
+      "per_specialist_f1": {
+        "risk.incident": 0.6739,
+        "risk.policy": 0.0,
+        "risk.control": 0.8718,
+        "risk.thirdparty": 0.6234
+      },
+      "missed_specialists": 83,
+      "unneeded_specialists": 26
+    },
+    "adapter": {
+      "valid_schema": 1.0,
+      "exact_team": 0.7375,
+      "micro_f1": 0.93,
+      "per_specialist_f1": {
+        "risk.incident": 0.8515,
+        "risk.policy": 1.0,
+        "risk.control": 0.8941,
+        "risk.thirdparty": 0.989
+      },
+      "missed_specialists": 6,
+      "unneeded_specialists": 19
+    }
+  }
+}

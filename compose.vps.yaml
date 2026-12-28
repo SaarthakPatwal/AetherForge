@@ -84,8 +84,10 @@ services:
       - ALL
     environment:
       <<: *database_environment
-      AETHERFORGE_PLANNER_PROVIDER: openai
-      AETHERFORGE_PLANNER_MODEL: ${AETHERFORGE_PLANNER_MODEL:?Set a supported OpenAI model in the VPS env file}
+      AETHERFORGE_MODEL_PROVIDER: openai
+      AETHERFORGE_MODEL_NAME: ${AETHERFORGE_MODEL_NAME:?Set a supported OpenAI model in the VPS env file}
+      # Source code leaves this host only after an explicit opt-in.
+      AETHERFORGE_ALLOW_SOURCE_EGRESS: ${AETHERFORGE_ALLOW_SOURCE_EGRESS:-false}
       OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
       AETHERFORGE_FIXED_RUNNER_URL: http://runner:8080
     secrets:

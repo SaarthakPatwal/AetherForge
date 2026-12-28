@@ -1,8 +1,10 @@
 """SQLAlchemy persistence models used by the API."""
 
+from aetherforge_api.models.agent_call import AgentCallRecord
 from aetherforge_api.models.agent_card import AgentCardRecord
 from aetherforge_api.models.automated_review import AutomatedReviewRecord
 from aetherforge_api.models.evidence import EvidenceRecord
+from aetherforge_api.models.finding import FindingRecord
 from aetherforge_api.models.patch_proposal import PatchProposalRecord
 from aetherforge_api.models.repository import RepositoryRecord
 from aetherforge_api.models.review_decision import ReviewDecisionRecord
@@ -15,9 +17,11 @@ from aetherforge_api.models.test_execution import TestExecutionRecord
 from aetherforge_api.models.user import UserRecord
 
 __all__ = [
+    "AgentCallRecord",
     "AgentCardRecord",
     "AutomatedReviewRecord",
     "EvidenceRecord",
+    "FindingRecord",
     "PatchProposalRecord",
     "ReviewDecisionRecord",
     "RepositoryRecord",

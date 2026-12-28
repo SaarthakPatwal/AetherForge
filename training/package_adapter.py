@@ -41,7 +41,7 @@ def package(source: Path, destination: Path) -> dict[str, object]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=Path("training/outputs/adapter_80"))
+    parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--destination", type=Path, default=Path("training/artifacts/routing_lora"))
     args = parser.parse_args()
     print(json.dumps(package(args.source, args.destination), indent=2))

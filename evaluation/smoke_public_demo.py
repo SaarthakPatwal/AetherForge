@@ -50,9 +50,9 @@ def main() -> None:
         report = json.loads(report_body)
         if (
             cases_status != 200
-            or len(cases) != 2
+            or len(cases) != 3
             or report_status != 200
-            or report["status"] != "awaiting_review"
+            or report["report"]["status"] != "awaiting_review"
             or page_status != 200
             or b"Synthetic risk investigation" not in page_body
             or repair_status != 404

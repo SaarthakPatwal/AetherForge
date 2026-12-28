@@ -1,32 +1,43 @@
-# OpenAI planner integration
+# Models
 
-The worker supports `fake` (default) and `openai` planning. The OpenAI adapter uses the official SDK and Responses Structured Outputs. It sends the objective and planning instructions, then validates three task descriptions. The server assigns IDs, capabilities, and the inspection → repair → review dependencies. The model cannot select commands or change permissions.
+AetherForge uses language models in two places: agents that need judgement, and an optional fine-tuned router. It also runs with no model at all.
 
-This integration generates plans. General LLM patch generation, independent LLM review, and fine-tuning are not implemented by this adapter. The existing pagination repair remains deterministic.
+## Choose a provider
 
-## Local configuration
+Set these in `.env`, then restart the API and the worker.
 
-Put the following in the ignored local `.env`, using your own key and a model available to your API account that supports Responses Structured Outputs:
+| `AETHERFORGE_MODEL_PROVIDER` | What runs | Needs |
+| --- | --- | --- |
+| `none` (default) | Rule-based agents only | Nothing |
+| `ollama` | A model on this computer | [Ollama](https://ollama.com) and a downloaded model |
+| `openai` | A hosted model | `OPENAI_API_KEY` and a funded account |
+| `openrouter` | A hosted model | `OPENROUTER_API_KEY` and a model that supports structured output |
 
-```dotenv
-AETHERFORGE_PLANNER_PROVIDER=openai
-AETHERFORGE_PLANNER_MODEL=your-supported-model-id
-OPENAI_API_KEY=your-local-api-key
-```
+`AETHERFORGE_MODEL_NAME` names the model, for example `llama3.1:8b`. That model has been tested here on an 8 GB GPU. The first call loads it and can take about a minute.
 
-Never commit `.env` or paste its contents into the project log. `OPENAI_API_KEY` is stored as a Pydantic secret and excluded from the settings representation. The fake provider remains the default. Selecting OpenAI without the required key/model fails explicitly; it does not fall back to fake results.
+A Claude or ChatGPT subscription does not include API access. **The hosted providers have been tested only against simulated responses, not live accounts.**
 
-From the repository root in PowerShell:
+## What a hosted model may see
+
+Risk cases are fictional, so hosted models may read them. Repository source is different: with `openai` or `openrouter`, the repair agents that read source stay rule-based until you set `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. The audit trail records when a model was withheld. A repair objective that matches no approved case may still be sent to the hosted model for matching, so do not put confidential text in an objective.
+
+## Limits on every call
+
+- The input is at most 24,000 characters and the output is capped per agent.
+- The answer must match a strict schema. Unknown fields and invented evidence IDs are rejected.
+- Each call counts towards the run's budget and is stored with its duration and tokens. Prompts are not stored.
+- Timeouts, rate limits, refusals, truncated output, and invalid JSON become one safe error, and another agent takes over.
+
+## The fine-tuned router
+
+A small LoRA adapter can propose which risk specialists a signal needs. Train or use the packaged adapter as described in [training](../training/README.md), then start it and point the worker at it:
 
 ```powershell
-$env:PYTHONPATH = "apps/api/src;packages/aetherforge_core/src"
-uv run python -m aetherforge_api.worker --once
+training/.venv/Scripts/python.exe -m training.serve_router
 ```
 
-This processes one queued run, if one exists. Follow the existing repository/agent seeding setup before submitting a run. Enabling this provider sends each queued run's objective to OpenAI and incurs API usage. The request uses `store=False`, a 2,500 output-token cap, a 30-second SDK timeout, and no automatic retries. The existing worker duration budget is cooperative, so it cannot forcibly interrupt an in-flight provider request.
+```powershell
+$env:AETHERFORGE_ROUTER_URL = "http://127.0.0.1:8011"
+```
 
-## Verification boundary
-
-The SDK integration is tested with an in-memory HTTP transport: valid structured responses, refusals, incomplete output, invalid schema, rate-limit errors, and timeouts. A live provider call has not been run because no API key is configured locally. Model/account access and live output quality therefore remain unverified.
-
-Implementation references: [OpenAI quickstart](https://developers.openai.com/api/docs/quickstart) and [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+It listens only on this computer. If it is offline or gives an invalid answer, the worker uses the keyword rules and records why.

@@ -3,7 +3,16 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, String, UniqueConstraint, Uuid, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,6 +26,9 @@ class AgentCardRecord(Base):
     __table_args__ = (
         UniqueConstraint("id", "version", name="uq_agent_cards_id_version"),
         UniqueConstraint("name", "version", name="uq_agent_cards_name_version"),
+        CheckConstraint(
+            "execution_mode IN ('model', 'rules', 'tool')", name="ck_agent_cards_execution_mode"
+        ),
         CheckConstraint("length(trim(name)) > 0", name="ck_agent_cards_name_nonblank"),
         CheckConstraint("length(trim(version)) > 0", name="ck_agent_cards_version_nonblank"),
     )
@@ -30,6 +42,10 @@ class AgentCardRecord(Base):
     allowed_tools: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     authorization_scopes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     availability: Mapped[str] = mapped_column(String(32), nullable=False, default="available")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    execution_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="rules", server_default="rules"
+    )
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

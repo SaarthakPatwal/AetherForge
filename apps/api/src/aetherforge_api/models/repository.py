@@ -29,7 +29,9 @@ class RepositoryRecord(Base):
             "provider_repo_id",
             name="uq_repositories_owner_source_provider_id",
         ),
-        CheckConstraint("source_type = 'github'", name="ck_repositories_source_github"),
+        CheckConstraint(
+            "source_type IN ('github', 'bundled')", name="ck_repositories_source_github"
+        ),
         CheckConstraint(
             "provider_repo_id ~ '^[0-9]+$'",
             name="ck_repositories_provider_id_numeric",

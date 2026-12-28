@@ -1,4 +1,4 @@
-"""Pydantic request and response schemas for persisted repair runs."""
+"""Pydantic request and response schemas for persisted runs of either workflow."""
 
 from datetime import datetime
 from uuid import UUID
@@ -24,6 +24,7 @@ class RunCreateRequest(BaseModel):
     repository_id: UUID
     objective: str = Field(min_length=1, max_length=10_000)
     limits: RunLimitsRequest
+    case_id: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("objective")
     @classmethod
@@ -35,6 +36,16 @@ class RunCreateRequest(BaseModel):
         return normalized
 
 
+class RiskRunCreateRequest(BaseModel):
+    """Start a fictional investigation; callers choose a case but cannot add evidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str = Field(min_length=1, max_length=64)
+    limits: RunLimitsRequest
+    simulate_failure: str | None = Field(default=None, max_length=64)
+
+
 class RunResponse(BaseModel):
     """Safe run state returned by the API."""
 
@@ -42,7 +53,11 @@ class RunResponse(BaseModel):
 
     id: UUID
     objective_id: UUID
-    repository_id: UUID
+    workflow: str
+    repository_id: UUID | None
+    parent_run_id: UUID | None
+    options: dict[str, object]
+    report: dict[str, object] | None
     objective: str
     status: str
     max_duration_seconds: int

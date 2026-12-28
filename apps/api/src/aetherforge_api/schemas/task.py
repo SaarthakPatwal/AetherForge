@@ -14,6 +14,7 @@ class TaskAssignmentResponse(BaseModel):
     id: UUID
     agent_id: UUID
     agent_version: str
+    selection_reason: str
     status: str
     assigned_at: datetime
     updated_at: datetime

@@ -15,3 +15,8 @@ class AgentCardResponse(BaseModel):
     version: str
     capabilities: tuple[str, ...]
     allowed_tools: tuple[str, ...]
+    description: str
+    input_kinds: tuple[str, ...]
+    output_kind: str
+    authorization_scopes: tuple[str, ...]
+    execution_mode: str

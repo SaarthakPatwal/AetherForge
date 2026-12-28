@@ -1,37 +1,37 @@
 {
-  "task": "synthetic_risk_capability_and_evidence_routing",
-  "source": "Project-authored fictional examples; no external data",
-  "limitations": "Small templated proof of concept; not a production risk benchmark",
+  "task": "risk_specialist_routing_v2",
+  "seed": 20261228,
+  "scope": "Project-authored fictional text. Splits share no templates or domains.",
   "splits": {
     "train": {
-      "rows": 32,
-      "families": [
-        "access-review",
-        "approval",
-        "batch-retries",
-        "export-error",
-        "login-burst",
-        "queue-delay",
-        "retention",
-        "vendor-check"
-      ],
-      "sha256": "e6e4a0a49a35076671166f0ffd3db4800e7fd43314e8b0fdb1849d2d95b0f8ad"
+      "rows": 960,
+      "sha256": "06b5b0abf80263f4ee189c271905c47961c701a913b393ea3cf2a7f3f9fc553e",
+      "labels": {
+        "risk.incident": 478,
+        "risk.policy": 482,
+        "risk.control": 474,
+        "risk.thirdparty": 490
+      }
     },
     "validation": {
-      "rows": 8,
-      "families": [
-        "audit-stream",
-        "exception"
-      ],
-      "sha256": "acfe506bd4a8a13fdbf3fa161e9ab6d3fbeb9bcf8a32e3c78601168f53acfcfa"
+      "rows": 80,
+      "sha256": "ae1e5f1d83dfb8dc9f2284caef7f85c42f5be0c6d0990345c6a5f8bef2cd82f4",
+      "labels": {
+        "risk.incident": 43,
+        "risk.policy": 40,
+        "risk.control": 44,
+        "risk.thirdparty": 45
+      }
     },
     "test": {
-      "rows": 8,
-      "families": [
-        "ledger-sync",
-        "training-review"
-      ],
-      "sha256": "77bbd971d5043b383909d47ebf478c5b65941ab4f5a3d460e899d015d8273e59"
+      "rows": 120,
+      "sha256": "494867afb6afd9ab9f4b6de5e983d404a805deb3230b82804306e80c9bf364f5",
+      "labels": {
+        "risk.incident": 55,
+        "risk.policy": 56,
+        "risk.control": 66,
+        "risk.thirdparty": 62
+      }
     }
   }
 }

@@ -1,4 +1,4 @@
-"""Owner-scoped persistence for one human decision per repair run."""
+"""Owner-scoped persistence for one human decision per run."""
 
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -54,7 +54,7 @@ def record_review_decision(
         .order_by(PatchProposalRecord.created_at.desc())
         .limit(1)
     )
-    if proposal_id is None:
+    if run.workflow == "repair" and proposal_id is None:
         raise ReviewDecisionConflict("A patch proposal is required before review.")
 
     record = ReviewDecisionRecord(
@@ -77,6 +77,13 @@ def record_review_decision(
     )
     if event is None:
         raise RuntimeError("Run disappeared before its review event was recorded.")
+    append_run_event(
+        session,
+        run_id=run_id,
+        owner_id=owner_id,
+        event_type="swarm.dissolved",
+        summary="The temporary swarm was dissolved; its record is kept.",
+    )
     return record
 
 

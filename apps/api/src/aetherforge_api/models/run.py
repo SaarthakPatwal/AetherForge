@@ -15,7 +15,9 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from aetherforge_api.db.base import Base
@@ -40,6 +42,11 @@ class RunRecord(Base):
             "'awaiting_review', 'completed', 'failed', 'cancelled', 'needs_investigation')",
             name="ck_runs_status_valid",
         ),
+        CheckConstraint("workflow IN ('repair', 'risk')", name="ck_runs_workflow_valid"),
+        CheckConstraint(
+            "(workflow = 'repair') = (repository_id IS NOT NULL)",
+            name="ck_runs_repository_matches_workflow",
+        ),
         CheckConstraint("length(trim(objective)) > 0", name="ck_runs_objective_nonblank"),
         CheckConstraint("max_duration_seconds > 0", name="ck_runs_duration_positive"),
         CheckConstraint("max_retries >= 0", name="ck_runs_retries_nonnegative"),
@@ -56,7 +63,17 @@ class RunRecord(Base):
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    repository_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    workflow: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="repair", server_default="repair"
+    )
+    repository_id: Mapped[UUID | None] = mapped_column(Uuid)
+    parent_run_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("runs.id", name="fk_runs_parent_run", ondelete="RESTRICT")
+    )
+    options: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    report: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
     objective_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
     objective: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")

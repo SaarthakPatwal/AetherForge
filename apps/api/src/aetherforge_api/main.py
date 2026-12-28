@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from aetherforge_api.api.routes.agents import router as agents_router
@@ -16,21 +16,16 @@ from aetherforge_api.api.routes.health import router as health_router
 from aetherforge_api.api.routes.patch_proposals import router as patch_proposals_router
 from aetherforge_api.api.routes.repositories import router as repositories_router
 from aetherforge_api.api.routes.review import router as review_router
-from aetherforge_api.api.routes.risk_demo import router as risk_demo_router
 from aetherforge_api.api.routes.runs import router as runs_router
+from aetherforge_api.api.routes.swarm import router as swarm_router
 from aetherforge_api.api.routes.tasks import router as tasks_router
 from aetherforge_api.api.routes.test_executions import router as tests_router
 
-app = FastAPI(title="AetherForge API", version="0.1.0")
+app = FastAPI(title="AetherForge API", version="0.2.0")
 app.mount(
     "/dashboard",
     StaticFiles(directory=Path(__file__).parent / "dashboard", html=True),
     name="dashboard",
-)
-app.mount(
-    "/risk-demo",
-    StaticFiles(directory=Path(__file__).parent / "risk_dashboard", html=True),
-    name="risk-demo",
 )
 app.include_router(agents_router, prefix="/api/v1")
 app.include_router(automated_reviews_router, prefix="/api/v1")
@@ -43,7 +38,14 @@ app.include_router(tests_router, prefix="/api/v1")
 app.include_router(health_router)
 app.include_router(patch_proposals_router, prefix="/api/v1")
 app.include_router(review_router, prefix="/api/v1")
-app.include_router(risk_demo_router, prefix="/api/v1")
+app.include_router(swarm_router, prefix="/api/v1")
+app.include_router(cancellation_router, prefix="/api/v1")
+
+
+@app.get("/", include_in_schema=False)
+def index() -> RedirectResponse:
+    """Open the workspace directly."""
+    return RedirectResponse("/dashboard/", status_code=307)
 
 
 @app.exception_handler(HTTPException)
@@ -76,6 +78,3 @@ async def handle_validation_exception(
             "message": "Request validation failed.",
         },
     )
-
-
-app.include_router(cancellation_router, prefix="/api/v1")

@@ -1,126 +1,201 @@
-"""Real Chromium interactions with deterministic API responses; opt in explicitly."""
+"""Real Chromium against the real API, worker, and PostgreSQL; opt in explicitly.
 
-import json
+Only the model and the Docker sandbox are scripted. Records roll back afterwards.
+"""
+
 import os
-import threading
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, cast
+from uuid import uuid4
 
 import pytest
-from playwright.sync_api import Route, expect, sync_playwright
+from aetherforge_api.database import engine
+from aetherforge_api.dependencies import get_db_session
+from aetherforge_api.main import app
+from aetherforge_api.public_demo import app as public_app
+from aetherforge_api.repository_seeding import seed_demo_repositories
+from aetherforge_api.run_store import get_active_owner_id
+from aetherforge_api.seed_agents import seed_demo_agents
+from aetherforge_api.settings import settings
+from aetherforge_api.worker import RunWorker
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from playwright.sync_api import Page, Route, expect, sync_playwright
+from sqlalchemy.orm import Session, sessionmaker
+
+from tests.support import RIGHT_FIX, WRONG_FIX, ScriptedModel, repair_answers, scripted_verifier
 
 pytestmark = pytest.mark.skipif(
     os.getenv("AETHERFORGE_BROWSER_TESTS") != "1", reason="opt-in Chromium tests"
 )
-ROOT = Path(__file__).resolve().parents[2]
+ORIGIN = "http://aetherforge.test"
+
+
+@contextmanager
+def browser_page(target: FastAPI, *, mobile: bool) -> Generator[Page]:
+    """Serve every browser request from the application, without a network port."""
+    with TestClient(target) as client, sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390 if mobile else 1440, "height": 900})
+        errors: list[str] = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+
+        def respond(route: Route) -> None:
+            path = route.request.url.removeprefix(ORIGIN)
+            if path.endswith("/stream"):
+                # The page must also work by polling when the live stream is unavailable.
+                route.abort()
+                return
+            response = client.request(
+                route.request.method,
+                path,
+                content=route.request.post_data_buffer,
+                headers={"Content-Type": "application/json"},
+            )
+            route.fulfill(
+                status=response.status_code,
+                headers={"Content-Type": response.headers.get("content-type", "text/plain")},
+                body=response.content,
+            )
+
+        page.route("**/*", respond)
+        yield page
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert not errors
+        browser.close()
+
+
+@pytest.fixture
+def owned_session(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        session = Session(bind=connection, join_transaction_mode="create_savepoint")
+        subject = f"browser-{uuid4()}"
+        monkeypatch.setattr(settings, "demo_owner_subject", subject)
+        monkeypatch.setattr(settings, "router_url", None)
+        seed_demo_repositories(session, owner_subject=subject, repositories=[])
+        seed_demo_agents(session)
+        app.dependency_overrides[get_db_session] = lambda: session
+        try:
+            yield session
+        finally:
+            app.dependency_overrides.pop(get_db_session, None)
+            session.close()
+            transaction.rollback()
+
+
+def work(session: Session, model: ScriptedModel | None = None) -> None:
+    worker = RunWorker(
+        sessionmaker(
+            bind=session.connection(),
+            expire_on_commit=False,
+            join_transaction_mode="create_savepoint",
+        ),
+        model=model,
+        owner_id=get_active_owner_id(session, settings.demo_owner_subject),
+        verifier=scripted_verifier(lambda diff: "min(cap" in diff),
+    )
+    assert worker.run_once()
+    session.expire_all()
 
 
 @pytest.mark.parametrize("mobile", [False, True])
-def test_submit_inspect_review_and_cancel(mobile: bool, tmp_path: Path) -> None:
-    handler = partial(
-        SimpleHTTPRequestHandler, directory=str(ROOT / "apps/api/src/aetherforge_api/dashboard")
-    )
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    records: list[dict[str, Any]] = []
-    reviews: dict[str, Any] = {}
-    script_text = '<img src=x onerror="window.injected=true">'
+def test_repair_from_objective_to_decision(
+    mobile: bool, owned_session: Session, tmp_path: Path
+) -> None:
+    answers = repair_answers(WRONG_FIX, RIGHT_FIX)
+    markup = '<img src=x onerror="window.injected=true">'
+    answers["ReviewAnswer"] = [
+        {"verdict": "concern", "summary": f"Unusual text {markup}", "residual_risk": "None known."}
+    ]
+    with browser_page(app, mobile=mobile) as page:
+        page.goto(f"{ORIGIN}/dashboard/")
+        expect(page.locator("#registry")).to_contain_text("Patch Author")
+        page.locator("#repair-case").select_option("backoff")
+        assert "cap" in page.locator("#objective").input_value()
+        page.locator("#submit").click()
+        expect(page.locator("#status")).to_have_text("Queued")
+        work(owned_session, ScriptedModel(answers))
+        page.locator("#refresh").click()
+        expect(page.locator("#status")).to_have_text("Needs your decision")
+        expect(page.locator("#tasks")).to_contain_text("Why: covers python.repair")
+        expect(page.locator("#outcome")).to_contain_text("attempt 2")
+        expect(page.locator("#outcome")).to_contain_text("Patch by Patch Author AI model")
+        expect(page.locator("#outcome")).to_contain_text("Before the patch: checks fail")
+        expect(page.locator("#outcome")).to_contain_text("After the patch: checks pass")
+        expect(page.locator("#calls")).to_contain_text("Model: test/scripted")
+        # Text written by a model is shown literally and never becomes markup.
+        expect(page.locator("#outcome")).to_contain_text(markup)
+        assert page.evaluate("window.injected === undefined")
+        page.screenshot(path=str(tmp_path / "repair.png"), full_page=True)
+        page.locator("#comment").fill("Checked the diff and the tests.")
+        # Nothing is preselected: a decision needs a deliberate choice.
+        page.locator("#decide").click()
+        expect(page.locator("#status")).to_have_text("Needs your decision")
+        page.get_by_role("radio", name="Approve").check()
+        page.locator("#decide").click()
+        expect(page.locator("#status")).to_have_text("Approved")
+        expect(page.locator("#saved-review")).to_contain_text("Checked the diff")
+        expect(page.locator("#review")).to_be_hidden()
 
-    def respond(route: Route) -> None:
-        path = route.request.url.split("/api/v1", 1)[1].split("?", 1)[0]
-        data: Any = []
-        if path == "/repositories":
-            data = [{"id": "repo", "display_name": "Browser test repository"}]
-        elif path == "/runs":
-            if route.request.method == "POST":
-                payload = cast(dict[str, Any], route.request.post_data_json)
-                record = {
-                    "id": str(len(records) + 1),
-                    "objective": payload["objective"],
-                    "status": "awaiting_review",
-                }
-                records.append(record)
-                data = record
-            else:
-                data = records
-        else:
-            parts = path.strip("/").split("/")
-            record = next(item for item in records if item["id"] == parts[1])
-            suffix = parts[2] if len(parts) > 2 else ""
-            if not suffix:
-                data = record
-            elif suffix == "review":
-                if route.request.method == "POST":
-                    reviews[record["id"]] = route.request.post_data_json
-                    record["status"] = "completed"
-                data = reviews.get(record["id"], {})
-            elif suffix == "cancel":
-                record["status"] = "cancelled"
-                data = record
-            elif suffix == "patch-proposals":
-                data = [{"summary": "Candidate patch", "diff": script_text}]
-            elif suffix == "tests":
-                data = [
-                    {
-                        "phase": "patched",
-                        "exit_code": 0,
-                        "duration_ms": 10,
-                        "image_digest": "python@sha256:test",
-                        "output": "All checks passed",
-                    }
-                ]
-        route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
+        page.locator("#submit").click()
+        expect(page.locator("#status")).to_have_text("Queued")
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.locator("#cancel").click()
+        expect(page.locator("#status")).to_have_text("Cancelled")
 
-    try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
-            page = browser.new_page(viewport={"width": 390 if mobile else 1440, "height": 900})
-            errors: list[str] = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
-            page.route("**/api/v1/**", respond)
-            page.goto(f"http://127.0.0.1:{server.server_port}/")
-            page.locator("#objective").fill("Repair pagination")
-            page.locator("#submit").click()
-            expect(page.locator("#title")).to_have_text("Repair pagination")
-            expect(page.locator("#patches")).to_contain_text(script_text)
-            assert page.evaluate("window.injected === undefined")
-            expect(page.locator("#tests")).to_contain_text("All checks passed")
-            page.locator("#comment").fill("Verified baseline and patched tests")
-            page.locator("#decide").click()
-            expect(page.locator("#saved-review")).to_contain_text("approve:")
-            expect(page.locator("#decide")).to_be_disabled()
-            page.locator("#objective").fill("Second task")
-            page.locator("#submit").click()
-            expect(page.locator("#title")).to_have_text("Second task")
-            # Review text must not carry over to a different run.
-            expect(page.locator("#comment")).to_have_value("")
-            page.on("dialog", lambda dialog: dialog.accept())
-            page.locator("#cancel").click()
-            expect(page.locator("#status")).to_contain_text("cancelled")
-            expect(page.locator("#cancel")).to_be_disabled()
-            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-            page.screenshot(path=str(tmp_path / "dashboard.png"), full_page=True)
-            page.route(
-                "**/api/v1/repositories",
-                lambda route: route.fulfill(status=200, content_type="application/json", body="[]"),
-            )
-            page.reload()
-            expect(page.locator("#submit")).to_be_disabled()
-            expect(page.locator("#message")).to_contain_text("No enrolled repositories")
-            page.route(
-                "**/api/v1/runs?*",
-                lambda route: route.fulfill(
-                    status=503, content_type="text/plain", body="Unavailable"
-                ),
-            )
-            page.locator("#refresh").click()
-            expect(page.locator("#message")).to_contain_text("unreadable response (503)")
-            assert not errors
-            browser.close()
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
+
+@pytest.mark.parametrize("mobile", [False, True])
+def test_risk_investigation_with_failure_and_follow_up(
+    mobile: bool, owned_session: Session
+) -> None:
+    with browser_page(app, mobile=mobile) as page:
+        page.goto(f"{ORIGIN}/dashboard/")
+        page.get_by_label("Investigate risk").check()
+        expect(page.locator("#risk-signal")).to_contain_text("fictional North region")
+        page.locator("#simulate").select_option("risk.incident")
+        page.locator("#submit").click()
+        expect(page.locator("#status")).to_have_text("Queued")
+        work(owned_session)
+        page.locator("#refresh").click()
+        expect(page.locator("#status")).to_have_text("Needs your decision")
+        expect(page.locator("#tasks")).to_contain_text("failed and was replaced")
+        expect(page.locator("#outcome")).to_contain_text("Confidence: low")
+        expect(page.locator("#outcome")).to_contain_text("Contradictions")
+        expect(page.locator("#run")).not_to_contain_text("wider outage")
+        page.get_by_label("Investigate further").check()
+        page.locator("#comment").fill("Explain the late deliveries.")
+        page.locator("#decide").click()
+        page.locator("#follow-up").click()
+        expect(page.locator("#kind")).to_contain_text("follow-up run")
+        expect(page.locator("#status")).to_have_text("Queued")
+
+
+@pytest.mark.parametrize("mobile", [False, True])
+def test_public_showcase_replays_fictional_cases(mobile: bool) -> None:
+    with browser_page(public_app, mobile=mobile) as page:
+        page.goto(f"{ORIGIN}/risk-demo/")
+        expect(page.locator("#signal")).to_contain_text("overnight batch failures")
+        expect(page.locator("#agents")).to_contain_text("Incident Analyst")
+        expect(page.locator("#findings")).not_to_contain_text("wider outage")
+        page.locator("#cases button").nth(2).click()
+        expect(page.locator("#agents")).to_contain_text("Third-Party Analyst")
+        expect(page.locator("#boundary")).to_contain_text("human review")
+
+
+def test_missing_setup_and_server_errors_are_explained(owned_session: Session) -> None:
+    with browser_page(app, mobile=False) as page:
+        page.route(
+            "**/api/v1/repositories",
+            lambda route: route.fulfill(status=200, content_type="application/json", body="[]"),
+        )
+        page.goto(f"{ORIGIN}/dashboard/")
+        expect(page.locator("#message")).to_contain_text("No repository is enrolled")
+        expect(page.locator("#submit")).to_be_disabled()
+        page.route(
+            "**/api/v1/runs?*",
+            lambda route: route.fulfill(status=503, content_type="text/plain", body="Unavailable"),
+        )
+        page.locator("#refresh").click()
+        expect(page.locator("#message")).to_contain_text("unreadable response (503)")

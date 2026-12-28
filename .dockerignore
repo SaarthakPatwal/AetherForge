@@ -10,5 +10,8 @@ __pycache__
 .pytest_cache
 .ruff_cache
 evaluation/*.json
+evaluation/heldout
 !evaluation/risk_cases.json
-evaluation/*.html
+!evaluation/repair_cases.json
+training
+.claude

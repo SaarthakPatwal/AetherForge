@@ -5,20 +5,34 @@ from uuid import UUID, uuid4
 
 from aetherforge_core.domain.objective import Objective
 from aetherforge_core.domain.run_limits import RunLimits
+from aetherforge_core.risk.routing import SPECIALISTS
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from aetherforge_api.catalog import approved_repair_cases, bundled_risk_cases
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.event_history import read_event_page
+from aetherforge_api.review_store import get_run_review_decision
 from aetherforge_api.run_store import (
+    create_follow_up_run,
+    create_risk_run,
     create_run,
     get_active_owner_id,
     get_run,
+    has_follow_up,
     list_runs,
 )
 from aetherforge_api.schemas.errors import ErrorResponse
-from aetherforge_api.schemas.run import RunCreateRequest, RunEventResponse, RunResponse
+from aetherforge_api.schemas.run import (
+    RiskRunCreateRequest,
+    RunCreateRequest,
+    RunEventResponse,
+    RunResponse,
+)
 from aetherforge_api.settings import settings
+
+# Every one of these capabilities has a backup agent to recruit.
+SIMULATED_FAILURES = frozenset(SPECIALISTS)
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -34,6 +48,8 @@ def submit_run(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> RunResponse:
     """Create a run for the configured demo owner and commit at the API boundary."""
+    if request.case_id and request.case_id not in {case.id for case in approved_repair_cases()}:
+        raise HTTPException(status_code=404, detail="Approved repair case not found.")
     try:
         owner_id = get_active_owner_id(session, settings.demo_owner_subject)
         if owner_id is None:
@@ -52,6 +68,7 @@ def submit_run(
                 max_retries=request.limits.max_retries,
                 max_tool_calls=request.limits.max_tool_calls,
             ),
+            options={"case_id": request.case_id} if request.case_id else {},
         )
         response = RunResponse.model_validate(run)
         session.commit()
@@ -64,6 +81,74 @@ def submit_run(
     except Exception:
         session.rollback()
         raise
+    return response
+
+
+@router.post(
+    "/risk",
+    response_model=RunResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+)
+def submit_risk_run(
+    request: RiskRunCreateRequest,
+    session: Annotated[Session, Depends(get_db_session)],
+) -> RunResponse:
+    """Queue an investigation of one bundled fictional case."""
+    case = next((item for item in bundled_risk_cases() if item.id == request.case_id), None)
+    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    if case is None or owner_id is None:
+        raise HTTPException(status_code=404, detail="Fictional risk case not found.")
+    if request.simulate_failure and request.simulate_failure not in SIMULATED_FAILURES:
+        raise HTTPException(status_code=422, detail="That failure cannot be simulated.")
+    options: dict[str, object] = {"case_id": case.id}
+    if request.simulate_failure:
+        options["simulate_failure"] = request.simulate_failure
+    run = create_risk_run(
+        session,
+        owner_id=owner_id,
+        signal=case.signal,
+        limits=RunLimits(
+            max_duration_seconds=request.limits.max_duration_seconds,
+            max_retries=request.limits.max_retries,
+            max_tool_calls=request.limits.max_tool_calls,
+        ),
+        options=options,
+    )
+    response = RunResponse.model_validate(run)
+    session.commit()
+    return response
+
+
+@router.post(
+    "/{run_id}/follow-up",
+    response_model=RunResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
+def submit_follow_up(
+    run_id: UUID,
+    session: Annotated[Session, Depends(get_db_session)],
+) -> RunResponse:
+    """Start a new swarm from a reviewer's request for further investigation."""
+    owner_id = get_active_owner_id(session, settings.demo_owner_subject)
+    parent = (
+        get_run(session, owner_id=owner_id, run_id=run_id, lock=True)
+        if owner_id is not None
+        else None
+    )
+    if owner_id is None or parent is None:
+        raise HTTPException(status_code=404, detail="Run not found.")
+    review = get_run_review_decision(session, owner_id=owner_id, run_id=run_id)
+    if review is None or review.decision != "investigate":
+        raise HTTPException(
+            status_code=409, detail="Only a run sent back for investigation can be continued."
+        )
+    if has_follow_up(session, run_id):
+        raise HTTPException(status_code=409, detail="A follow-up run already exists.")
+    run = create_follow_up_run(session, parent=parent, reviewer_note=review.comment)
+    response = RunResponse.model_validate(run)
+    session.commit()
     return response
 
 

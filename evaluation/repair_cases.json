@@ -1,0 +1,42 @@
+[
+  {
+    "id": "pagination",
+    "title": "Partial last page is dropped",
+    "objective": "Repair pagination for partial pages",
+    "target": "evaluation/pagination_repair/pages.py",
+    "checks": "evaluation/pagination_repair/check_pages.py",
+    "expected_tests": 3,
+    "keywords": ["pagination", "page", "pages", "partial"],
+    "reference_diff": "evaluation/pagination_repair/proposal.diff"
+  },
+  {
+    "id": "parser",
+    "title": "Whitespace-only count crashes the parser",
+    "objective": "Repair the count parser so whitespace-only input means zero",
+    "target": "evaluation/parser_repair/parser.py",
+    "checks": "evaluation/parser_repair/check_parser.py",
+    "expected_tests": 4,
+    "keywords": ["parser", "parse", "whitespace", "count", "blank"],
+    "reference_diff": "evaluation/parser_repair/proposal.diff"
+  },
+  {
+    "id": "intervals",
+    "title": "Merging intervals loses the longer range",
+    "objective": "Repair interval merging when one range contains another",
+    "target": "evaluation/interval_repair/intervals.py",
+    "checks": "evaluation/interval_repair/check_intervals.py",
+    "expected_tests": 4,
+    "keywords": ["interval", "intervals", "merge", "merging", "range", "ranges", "overlap"],
+    "reference_diff": null
+  },
+  {
+    "id": "backoff",
+    "title": "Retry delay ignores its cap",
+    "objective": "Repair retry backoff so the first delay equals base and no delay exceeds the cap",
+    "target": "evaluation/backoff_repair/backoff.py",
+    "checks": "evaluation/backoff_repair/check_backoff.py",
+    "expected_tests": 4,
+    "keywords": ["retry", "retries", "backoff", "delay", "cap"],
+    "reference_diff": null
+  }
+]

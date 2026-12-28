@@ -7,10 +7,6 @@ from aetherforge_api.settings import settings
 
 def main() -> int:
     """Synchronize repository rows from the administrator-owned environment allowlist."""
-    if not settings.allowed_github_repositories:
-        print("No repositories configured in AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES.")
-        return 2
-
     with SessionLocal.begin() as session:
         count = seed_demo_repositories(
             session,
@@ -18,7 +14,7 @@ def main() -> int:
             repositories=settings.allowed_github_repositories,
         )
 
-    print(f"Synchronized {count} allowlisted repositories for the local demo owner.")
+    print(f"Synchronized the bundled cases and {count} allowlisted GitHub repositories.")
     return 0
 
 

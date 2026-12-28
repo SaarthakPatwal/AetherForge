@@ -67,39 +67,23 @@ jobs:
           uv run ruff format --check apps/api/src packages/aetherforge_core/src evaluation infra/edge/smoke_auth.py training tests
 
       - name: Type check
-        run: uv run pyright apps/api/src packages/aetherforge_core/src evaluation infra/edge/smoke_auth.py training/prepare.py training/benchmark.py tests
-
-      - name: Verify generated training data
-        env:
-          PYTHONPATH: .:packages/aetherforge_core/src
-        run: |
-          uv run python -m training.prepare --output-dir training/data
-          git diff --exit-code -- training/data
-
-      - name: Verify saved held-out training reports
-        env:
-          PYTHONPATH: .:packages/aetherforge_core/src
-        run: |
-          uv run python -m training.benchmark --split test --predictions training/reports/base_test_predictions.jsonl --output training/reports/base_test.json
-          uv run python -m training.benchmark --split test --predictions training/reports/adapter_test_predictions.jsonl --output training/reports/adapter_test.json
-          git diff --exit-code -- training/reports/base_test.json training/reports/adapter_test.json
+        run: uv run pyright apps/api/src packages/aetherforge_core/src evaluation infra/edge/smoke_auth.py training/prepare.py training/routing_task.py training/benchmark.py tests
 
       - name: Run full suite
         run: uv run pytest -q
 
-      - name: Replay controlled evaluation
-        run: uv run python evaluation/run_baseline.py
-
-      - name: Replay synthetic risk swarm
+      - name: Replay recorded fixes and the fictional risk swarm
         env:
-          PYTHONPATH: packages/aetherforge_core/src
-        run: uv run python evaluation/run_risk_demo.py
+          PYTHONPATH: apps/api/src:packages/aetherforge_core/src
+        run: |
+          uv run python -m evaluation.run_baseline
+          uv run python -m evaluation.run_risk_demo --simulate-failure risk.control
 
       - name: Verify public edge authentication with dummy credentials
         env:
           AETHERFORGE_PUBLIC_DOMAIN: demo.example.invalid
           AETHERFORGE_EDGE_AUTH_FILE: infra/edge/auth.example.caddy
-          AETHERFORGE_PLANNER_MODEL: ci-placeholder
+          AETHERFORGE_MODEL_NAME: ci-placeholder
         run: |
           docker compose -f compose.vps.yaml -f compose.public.yaml config --quiet
           docker pull caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d

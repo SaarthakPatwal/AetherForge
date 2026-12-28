@@ -1,102 +1,83 @@
-# AetherForge Architecture
+# Architecture
 
-**Status:** Approved direction; implementation details remain subject to milestone review.
+AetherForge runs two very different jobs, Python repair and a fictional risk investigation, on one swarm engine. This page describes the code as it is today.
 
-## Purpose and scope
-
-AetherForge coordinates specialized AI agents to investigate and repair authorized Python repositories. The first release presents a proposed patch, test evidence, and an independent review for a human decision. It does not autonomously merge or deploy changes.
-
-The one-month goal is a deployable, bounded MVP demonstrating one end-to-end repair workflow. It is not a claim that the platform is production-hardened for arbitrary users or arbitrary untrusted repositories. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and [SECURITY.md](SECURITY.md).
-
-## Users and initial use case
-
-Initial users are students, individual developers, and software teams working with Python repositories. A user registers an authorized repository and submits an objective such as fixing a bug and adding a regression test.
-
-## System overview
+## The parts
 
 ```mermaid
-flowchart TD
-    U[Developer] --> W[Next.js dashboard]
-    W --> A[FastAPI API]
-    A --> DB[(PostgreSQL)]
-    A --> Q[PostgreSQL queued-run polling]
-    Q --> O[Bounded orchestrator]
-    O <--> R[Agent registry]
-    O --> P[Planner]
-    O --> C[Repository and coding agent]
-    O --> T[Testing agent]
-    O --> V[Independent reviewer]
-    C --> X[Controlled repository tools]
-    T --> S[Isolated test runner]
-    X --> Repo[Temporary working copy]
-    S --> Repo
-    O --> DB
-    R --> DB
-    A --> E[SSE run event stream]
-    E --> W
-    W --> H[Human review]
-    H --> A
+flowchart LR
+    Person([Person]) -->|objective, decision| UI[Dashboard]
+    UI --> API[FastAPI]
+    API <--> DB[(PostgreSQL)]
+    DB -->|claims a queued run| Worker
+    subgraph Worker[Worker process]
+        Coordinator[Coordinator: plan] --> Engine[Swarm engine]
+        Engine <--> Registry[Agent registry]
+        Engine --> Agents[Temporary team]
+    end
+    Agents -->|bounded, schema-checked| Model[Language model]
+    Coordinator -.->|optional| Router[Fine-tuned router]
+    Agents --> Sandbox[Docker sandbox]
+    Agents --> Source[Approved source reader]
+    Engine -->|every step| DB
 ```
 
-The local worker polls PostgreSQL for queued runs and claims one with `FOR UPDATE SKIP LOCKED`. The API request does not remain open during planning. After planning, the worker performs bounded read-only inspection through GitHub's API using the allowlisted numeric repository ID, pins the result to a commit SHA, and stores evidence references and hashes. A validated proposal can be recorded against that revision and an assigned repair task for human inspection. The owner then records one review decision. Source code is not executed, and proposals are not applied or published. Hosted queue technology and recovery leases remain deferred until deployment requirements are measured.
+| Part | Where | Job |
+| --- | --- | --- |
+| Engine | `packages/aetherforge_core/.../swarm/engine.py` | Runs the plan, chooses agents, enforces every limit |
+| Registry | `swarm/registry.py`, table `agent_cards` | Finds and ranks agents by published capability |
+| Journal | `apps/api/.../run_journal.py` | Writes each step to PostgreSQL as it happens |
+| Risk workflow | `packages/aetherforge_core/.../risk/` | Cases, routing, specialists, report |
+| Repair workflow | `apps/api/.../repair_agents.py`, `core/repair/` | Agents, patch policy, sandbox |
+| Model gateway | `apps/api/.../model_gateway.py` | One interface to Ollama, OpenAI, and OpenRouter |
+| Worker | `apps/api/.../worker.py` | Claims a run and starts the right workflow |
+| Dashboard | `apps/api/.../dashboard/` | Plain HTML and JavaScript over the API |
 
-## Component responsibilities
+The core package has no web, database, or provider code. That is why the same engine also runs in memory for tests and the public showcase.
 
-- **Web dashboard:** repository selection, objective submission, run progress, recruited agents, patch diff, test evidence, unresolved concerns, and review controls.
-- **FastAPI API:** request validation, authorization, run lifecycle endpoints, result delivery, and review-decision recording.
-- **Run worker and orchestrator:** the local worker polls and claims runs, generates a deterministic plan, and persists tasks and agent assignments. Retries, checkpoints, cancellation, human pauses, and recovery remain planned.
-- **Agent registry:** structured capability cards, schema and permission checks, availability filtering, and explainable selection decisions.
-- **Agents:** Planner, Repository/Coding, Testing, and Reviewer. The reviewer must independently assess the coder's output.
-- **Repository tools:** scoped tree/search/read/status/diff and patch operations against an approved temporary working copy.
-- **Test runner:** executes selected tests with resource, time, filesystem, and network restrictions.
-- **Model gateway:** the provider-independent `PlannerModel` protocol currently uses a deterministic fake. A live model provider and coding/review model adapters remain future work.
-- **PostgreSQL:** durable records for repositories, agent cards, runs, tasks, evidence references, test executions, and review decisions.
+## Agent cards
 
-## Run lifecycle and data flow
+An agent is a class with an `execute` method and a **card**. The card states its name, version, capabilities, input kinds, output kind, permitted tools, authorization scope, and how it works:
 
-1. The user selects a registered repository and submits an objective plus run limits.
-2. The API validates authorization and input, creates a run, and returns its ID.
-3. A worker claims the run and records the transition to planning.
-4. The planner returns a validated task plan; the local development model is deterministic and provider-independent.
-5. The registry selects active, available agents matching each task capability; tasks, dependencies, assignments, and the transition to executing are persisted together.
-6. Repository tools inspect a temporary working copy and return source references.
-7. The coding agent proposes a patch. The Testing agent records baseline results and runs relevant tests against the patched copy.
-8. The Reviewer checks the diagnosis, diff, test evidence, contradictions, and unresolved risks independently.
-9. The API makes the result available to the dashboard; SSE streams status and event updates.
-10. A human approves, rejects, or requests further investigation. Approval records a decision; it does not itself merge or deploy.
-11. The system stores the audit history and cleans up temporary resources according to retention policy.
+- **model**: it asks a language model and the answer must fit a schema.
+- **rules**: fixed code. Most rule agents are backups for a model agent.
+- **tool**: it operates one tool, such as the source reader or the sandbox.
 
-## Data and evidence
+`seed_agents` derives the database registry from the executable classes, so the registry cannot list an agent that does not exist. An administrator can deactivate a card or mark it unavailable; the engine then never selects it.
 
-PostgreSQL stores canonical run state and metadata. Large logs and artifacts are stored as bounded artifacts, with hashes and references recorded in PostgreSQL. Important findings point to repository evidence, tool output, a diff, a test result, or reviewer analysis. A model response alone is not verification.
+## How a run executes
 
-See [DATA_MODEL.md](DATA_MODEL.md) for proposed entities and [API_DESIGN.md](API_DESIGN.md) for the initial API surface.
+1. **Submit.** The API validates the request and stores a queued run with limits on time, retries, and calls.
+2. **Claim.** The worker locks one queued run with `FOR UPDATE SKIP LOCKED` and sets its deadline.
+3. **Plan.** Repair uses a fixed first plan: inspect, diagnose, repair, test, review. Risk asks a router which specialists the signal needs, and code builds the task graph around them.
+4. **Recruit.** For each ready task the registry scores every available agent with the right capability: 40% specialization, 30% model-backed, 30% past completion. The reason is stored with the assignment. If a capability is missing, the run stops before any work.
+5. **Execute.** The agent sees the objective, approved evidence, and all earlier findings. It can use only the tools on its card.
+6. **Exchange.** It returns a typed finding with citations. The engine rejects a finding that cites evidence that is unknown or unapproved.
+7. **Adapt.** An agent may request more expertise or send work back. The engine grants this only for permitted capabilities and within the retry limit, and inserts the new tasks before the waiting ones.
+8. **Recover.** If an agent fails, the engine selects a different one, within the retry limit.
+9. **Stop.** The run ends as `awaiting_review` or `needs_investigation`. It never approves itself.
+10. **Decide.** A person approves, rejects, or asks for further investigation, and the swarm is dissolved. A follow-up starts a new swarm with the person's comment.
 
-## AI and ML design
+Tasks run one at a time. The dependency graph would permit some to run in parallel, but both workflows are short and a sequential log is easier to audit.
 
-Agents use provider-independent model calls and typed inputs/outputs. A fake model client provides deterministic behavior for tests. The first release uses inference and orchestration; it does not require model training. Fine-tuning is a later research phase after a baseline evaluation set exists. See [EVALUATION.md](EVALUATION.md).
+## What code decides and what a model decides
 
-## Technology choices
+| Decided by a model | Decided by code |
+| --- | --- |
+| Diagnosis, patch text, review opinion | Whether a patch is allowed, applied in the sandbox, and verified |
+| Specialist assessments, combined insight, severity, disputed claims | Which evidence is visible, valid citations, contradictions, confidence |
+| Match of an unclear objective to an approved case | Whether that case exists; clear matches use no model |
+| Which risk specialists to propose (optional adapter) | Whether they exist, are available, and are recruited |
+| | Limits, replacements, escalation, and the final state |
 
-- **Python 3.14 and `uv`:** primary runtime and reproducible environment management.
-- **FastAPI and Pydantic:** typed HTTP boundary and request/response validation.
-- **SQLAlchemy 2.x and Psycopg:** Python persistence layer and PostgreSQL driver; SQL concepts remain explicit and are reviewed during development.
-- **Alembic:** versioned database schema migrations.
-- **PostgreSQL:** relational run history and audit records, with JSONB for appropriate structured payloads.
-- **LangGraph:** bounded stateful workflow orchestration.
-- **Next.js, TypeScript, Tailwind CSS, React Flow:** dashboard and swarm visualization.
-- **SSE:** one-way run progress updates; use WebSockets only if a demonstrated bidirectional requirement appears.
-- **Docker:** local service packaging and a separately restricted test-runner environment.
+## Why there is no agent framework or extra service
 
-## Quality attributes
+LangGraph, Redis, ChromaDB, and Celery were considered. The engine needs a dependency graph, retries, and an audit trail, which take a few hundred lines and are fully tested. PostgreSQL already provides the queue and the durable state. The evidence set is small, so there is nothing for a vector database to search. Each of them would add a service to operate without adding a capability that is needed today.
 
-- **Bounded:** each run has time, retry, and execution limits.
-- **Auditable:** important transitions, tool calls, evidence, model versions, and human decisions are recorded.
-- **Reproducible:** repository revision, configuration, model version, test command, and outputs are retained as appropriate.
-- **Modular:** domain contracts do not depend on FastAPI, SQLAlchemy, or a model vendor.
-- **Explainable:** selection and outcome records point to criteria and evidence.
-- **Human-controlled:** external writes, merges, and deployments remain outside the automated run.
+## Known limits
 
-## Deliberately deferred
-
-Fine-tuning, financial-risk agents, broad multi-language repair, semantic agent discovery, multi-adapter serving, Kubernetes, and large-scale multi-tenant execution are not required for the first deployed MVP.
+- One worker handles one run at a time, and a run interrupted by a crash fails at its deadline rather than resuming.
+- The reviewer and the author use the same model in separate calls. The reviewer does not see the author's reasoning, but the two can share blind spots.
+- After a failed attempt the author sees the output of the held-out checks. This helps it repair the code, and it also means a later attempt is not blind.
+- The rare model call that matches an unclear objective to a case appears in the audit trail but is outside the run's call budget.
+- There is one configured owner. Sign-in for several users does not exist.

@@ -28,8 +28,8 @@ jobs:
       AETHERFORGE_DEMO_OWNER_SUBJECT: hosted-demo
       AETHERFORGE_ALLOWED_GITHUB_REPOSITORIES: >-
         [{"provider_repo_id":"${{ github.repository_id }}","display_name":"AetherForge"}]
-      AETHERFORGE_PLANNER_PROVIDER: fake
-      AETHERFORGE_REVIEWER_PROVIDER: fixed
+      # Rule-based agents: this workflow makes no model calls.
+      AETHERFORGE_MODEL_PROVIDER: none
     steps:
       - name: Validate configuration names
         shell: bash

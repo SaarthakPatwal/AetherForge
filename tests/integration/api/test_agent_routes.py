@@ -64,6 +64,11 @@ def test_list_agents_returns_active_cards(
             "version": "1.0.0",
             "capabilities": ["python.repair"],
             "allowed_tools": ["pytest"],
+            "description": "",
+            "input_kinds": [],
+            "output_kind": "finding",
+            "authorization_scopes": [],
+            "execution_mode": "rules",
         }
     ]
 

@@ -1,0 +1,46 @@
+{
+  "split": "test",
+  "cases": 120,
+  "sha256": "494867afb6afd9ab9f4b6de5e983d404a805deb3230b82804306e80c9bf364f5",
+  "systems": {
+    "keyword_rules": {
+      "valid_schema": 1.0,
+      "exact_team": 0.0667,
+      "micro_f1": 0.218,
+      "per_specialist_f1": {
+        "risk.incident": 0.4768,
+        "risk.policy": 0.1231,
+        "risk.control": 0.0,
+        "risk.thirdparty": 0.0
+      },
+      "missed_specialists": 199,
+      "unneeded_specialists": 88
+    },
+    "base": {
+      "valid_schema": 0.925,
+      "exact_team": 0.05,
+      "micro_f1": 0.3086,
+      "per_specialist_f1": {
+        "risk.incident": 0.0357,
+        "risk.policy": 0.6386,
+        "risk.control": 0.0,
+        "risk.thirdparty": 0.0
+      },
+      "missed_specialists": 185,
+      "unneeded_specialists": 57
+    },
+    "adapter": {
+      "valid_schema": 1.0,
+      "exact_team": 0.6083,
+      "micro_f1": 0.8778,
+      "per_specialist_f1": {
+        "risk.incident": 0.8661,
+        "risk.policy": 0.8,
+        "risk.control": 0.8992,
+        "risk.thirdparty": 0.9323
+      },
+      "missed_specialists": 20,
+      "unneeded_specialists": 41
+    }
+  }
+}

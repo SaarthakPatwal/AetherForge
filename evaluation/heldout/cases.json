@@ -1,0 +1,68 @@
+[
+  {
+    "id": "slug",
+    "title": "Slugs contain doubled and trailing hyphens",
+    "objective": "Links made from titles with punctuation look broken, like 'hello--world-'",
+    "target": "evaluation/heldout/slug.py",
+    "checks": "evaluation/heldout/check_slug.py",
+    "expected_tests": 4,
+    "keywords": [
+      "slug"
+    ]
+  },
+  {
+    "id": "average",
+    "title": "The last moving average is missing",
+    "objective": "The chart of averages always stops one point too early",
+    "target": "evaluation/heldout/average.py",
+    "checks": "evaluation/heldout/check_average.py",
+    "expected_tests": 4,
+    "keywords": [
+      "average"
+    ]
+  },
+  {
+    "id": "duration",
+    "title": "Combined durations lose their hours",
+    "objective": "A job set to 1h30m runs for only thirty minutes",
+    "target": "evaluation/heldout/duration.py",
+    "checks": "evaluation/heldout/check_duration.py",
+    "expected_tests": 4,
+    "keywords": [
+      "duration"
+    ]
+  },
+  {
+    "id": "rotate",
+    "title": "Rotating by more than the length fails",
+    "objective": "Rotating a short list by a large number gives back the wrong order",
+    "target": "evaluation/heldout/rotate.py",
+    "checks": "evaluation/heldout/check_rotate.py",
+    "expected_tests": 4,
+    "keywords": [
+      "rotate"
+    ]
+  },
+  {
+    "id": "median",
+    "title": "The median is wrong for an even number of values",
+    "objective": "The median of four numbers is not the middle of them",
+    "target": "evaluation/heldout/median.py",
+    "checks": "evaluation/heldout/check_median.py",
+    "expected_tests": 4,
+    "keywords": [
+      "median"
+    ]
+  },
+  {
+    "id": "streak",
+    "title": "The longest streak misses a run at the end",
+    "objective": "The best streak ignores the days up to today",
+    "target": "evaluation/heldout/streak.py",
+    "checks": "evaluation/heldout/check_streak.py",
+    "expected_tests": 4,
+    "keywords": [
+      "streak"
+    ]
+  }
+]

@@ -1,5 +1,7 @@
 """PostgreSQL-backed tests for the trusted demo repository seed workflow."""
 
+from uuid import uuid4
+
 import pytest
 from aetherforge_api.models import RepositoryRecord, UserRecord
 from aetherforge_api.repository_seeding import seed_demo_repositories
@@ -68,7 +70,9 @@ def test_seed_is_idempotent_and_updates_existing_metadata(db_session: Session) -
         repositories=[updated],
     )
 
-    repositories = db_session.scalars(select(RepositoryRecord)).all()
+    repositories = db_session.scalars(
+        select(RepositoryRecord).where(RepositoryRecord.provider_repo_id == "234567890")
+    ).all()
 
     assert len(repositories) == 1
     assert repositories[0].display_name == "New Name"
@@ -98,14 +102,17 @@ def test_seed_deactivates_repositories_removed_from_allowlist(db_session: Sessio
     assert second_record.status == "inactive"
 
 
-def test_seed_rejects_empty_or_duplicate_allowlists(db_session: Session) -> None:
-    with pytest.raises(ValueError, match="At least one allowlisted repository"):
-        seed_demo_repositories(
-            db_session,
-            owner_subject="local-demo-test",
-            repositories=[],
-        )
+def test_seed_always_offers_bundled_cases_without_a_github_allowlist(db_session: Session) -> None:
+    subject = f"bundled-{uuid4()}"
+    for _ in range(2):
+        seed_demo_repositories(db_session, owner_subject=subject, repositories=[])
+    records = db_session.scalars(
+        select(RepositoryRecord).join(UserRecord).where(UserRecord.provider_subject == subject)
+    ).all()
+    assert [(item.source_type, item.status) for item in records] == [("bundled", "active")]
 
+
+def test_seed_rejects_duplicate_allowlists(db_session: Session) -> None:
     duplicate = allowlisted_repository("567890123")
     with pytest.raises(ValueError, match="IDs must be unique"):
         seed_demo_repositories(

@@ -12,9 +12,11 @@ def test_public_demo_serves_cases_and_browser_without_database() -> None:
         assert client.get("/health").json() == {"status": "ok"}
         assert client.get("/risk-demo/").status_code == 200
         assert client.get("/risk-demo/app.js").status_code == 200
-        assert len(client.get("/api/v1/risk-demo/cases").json()) == 2
+        assert len(client.get("/api/v1/risk-demo/cases").json()) == 3
         assert (
-            client.get("/api/v1/risk-demo/cases/synthetic-incident-001/report").json()["status"]
+            client.get("/api/v1/risk-demo/cases/synthetic-incident-001/report").json()["report"][
+                "status"
+            ]
             == "awaiting_review"
         )
 

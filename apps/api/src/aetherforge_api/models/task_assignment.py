@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKeyConstraint,
     String,
+    Text,
     Uuid,
     func,
 )
@@ -49,6 +50,9 @@ class TaskAssignmentRecord(Base):
     agent_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
     agent_version: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="assigned")
+    selection_reason: Mapped[str] = mapped_column(
+        Text, nullable=False, default="", server_default=""
+    )
     assigned_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

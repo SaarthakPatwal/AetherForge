@@ -1,0 +1,183 @@
+"""One bounded, schema-validated gateway for local and hosted language models.
+
+OpenAI, OpenRouter, and Ollama all speak the same chat-completions protocol, so
+agents depend on this gateway instead of on a provider.
+"""
+
+import json
+import urllib.request
+from typing import Any, cast
+from urllib.parse import urlsplit
+
+from aetherforge_core.risk.routing import RoutingDecision
+from aetherforge_core.swarm.contracts import ModelReply, ModelUnavailable
+from openai import OpenAI, OpenAIError
+from openai.types.chat import ChatCompletion
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from aetherforge_api.settings import Settings
+
+_LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+def is_loopback(url: str) -> bool:
+    """True only for an address on this machine."""
+    return urlsplit(url).hostname in _LOOPBACK
+
+
+class ChatModel:
+    """A configured model that answers only in the caller's schema."""
+
+    def __init__(
+        self,
+        client: OpenAI,
+        *,
+        provider: str,
+        model: str,
+        is_local: bool,
+        may_receive_source: bool,
+    ) -> None:
+        self._client = client
+        self._provider = provider
+        self._model = model
+        self.is_local = is_local
+        self.may_receive_source = may_receive_source
+
+    @property
+    def model_id(self) -> str:
+        return f"{self._provider}/{self._model}"
+
+    def complete[T: BaseModel](
+        self, *, system: str, user: str, schema: type[T], max_tokens: int, variation: int = 0
+    ) -> ModelReply[T]:
+        """Return a validated answer or raise ``ModelUnavailable`` with a safe reason."""
+        options: dict[str, Any] = {}
+        if self._provider == "openai":
+            options = {"max_completion_tokens": max_tokens, "store": False}
+        elif self._provider == "openrouter":
+            options = {
+                "max_tokens": max_tokens,
+                "extra_body": {"provider": {"require_parameters": True}},
+            }
+        else:
+            # A fixed seed at temperature 0 would repeat a failed answer on every retry.
+            options = {
+                "max_tokens": max_tokens,
+                "temperature": 0.7 if variation else 0,
+                "seed": 7 + variation,
+            }
+        # The SDK overloads cannot describe provider-specific options.
+        create = cast(Any, self._client.chat.completions.create)
+        try:
+            completion = create(
+                model=self._model,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": schema.__name__,
+                        "strict": True,
+                        "schema": schema.model_json_schema(),
+                    },
+                },
+                **options,
+            )
+        except OpenAIError as error:
+            # Covers timeouts, rate limits, and connection failures without leaking bodies.
+            raise ModelUnavailable(f"Provider error: {type(error).__name__}.") from None
+        response = cast(ChatCompletion, completion)
+        if len(response.choices) != 1 or response.choices[0].finish_reason != "stop":
+            raise ModelUnavailable("The model response was incomplete.")
+        message = response.choices[0].message
+        if message.refusal or not message.content:
+            raise ModelUnavailable("The model refused or returned nothing.")
+        try:
+            value = schema.model_validate_json(message.content)
+        except ValidationError:
+            raise ModelUnavailable("The model answer did not match its schema.") from None
+        usage = response.usage
+        return ModelReply(
+            value=value,
+            model_id=self.model_id,
+            input_tokens=usage.prompt_tokens if usage else 0,
+            output_tokens=usage.completion_tokens if usage else 0,
+        )
+
+
+def build_model(config: Settings) -> ChatModel | None:
+    """Create the configured model, or ``None`` when agents should stay rule-based."""
+    provider = config.model_provider
+    if provider == "none":
+        return None
+    if not config.model_name.strip():
+        raise ValueError("Set AETHERFORGE_MODEL_NAME when a model provider is configured.")
+    if provider == "ollama":
+        if not is_loopback(config.ollama_url):
+            raise ValueError("AETHERFORGE_OLLAMA_URL must point to this machine.")
+        # A cold start loads several gigabytes, so the first call is allowed to be slow.
+        client = OpenAI(api_key="local", base_url=config.ollama_url, timeout=150.0, max_retries=0)
+        return ChatModel(
+            client,
+            provider=provider,
+            model=config.model_name,
+            is_local=True,
+            may_receive_source=True,
+        )
+    key = config.openai_api_key if provider == "openai" else config.openrouter_api_key
+    if key is None or not key.get_secret_value().strip():
+        raise ValueError(f"The {provider} provider needs its API key in the local environment.")
+    base_url = (
+        "https://api.openai.com/v1" if provider == "openai" else "https://openrouter.ai/api/v1"
+    )
+    return ChatModel(
+        OpenAI(api_key=key.get_secret_value(), base_url=base_url, timeout=45.0, max_retries=1),
+        provider=provider,
+        model=config.model_name,
+        is_local=False,
+        may_receive_source=config.allow_source_egress,
+    )
+
+
+class RouterAnswer(BaseModel):
+    """Response contract of ``training/serve_router.py``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    specialists: list[str] = Field(min_length=1, max_length=4)
+    model_id: str = Field(min_length=1, max_length=200)
+
+
+class AdapterRouter:
+    """Asks the locally served LoRA adapter which risk specialists a signal needs."""
+
+    def __init__(self, base_url: str, *, timeout: float = 15.0) -> None:
+        if not is_loopback(base_url):
+            raise ValueError("AETHERFORGE_ROUTER_URL must point to this machine.")
+        self._base_url = base_url.rstrip("/")
+        self._timeout = timeout
+
+    def route(self, signal: str, statements: tuple[str, ...]) -> RoutingDecision:
+        request = urllib.request.Request(
+            f"{self._base_url}/route",
+            data=json.dumps({"signal": signal, "statements": list(statements)}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            answer = RouterAnswer.model_validate_json(response.read(16_384))
+        # RoutingDecision rejects unknown or repeated specialists.
+        return RoutingDecision(
+            tuple(answer.specialists),
+            answer.model_id,
+            "fine-tuned adapter classified the signal and approved statements",
+        )
+
+    def is_ready(self) -> bool:
+        try:
+            with urllib.request.urlopen(f"{self._base_url}/health", timeout=1.5) as response:
+                return response.status == 200
+        except OSError:
+            return False

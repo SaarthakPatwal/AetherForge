@@ -1,61 +1,48 @@
-"""Seed the local demo agent cards used by the deterministic worker."""
+"""Publish the cards of all executable agents to the PostgreSQL registry."""
 
 from uuid import NAMESPACE_URL, uuid5
 
-from aetherforge_core.domain.agent_card import AgentCard
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from aetherforge_api.catalog import published_cards
 from aetherforge_api.database import SessionLocal
 from aetherforge_api.models import AgentCardRecord
 from aetherforge_api.registry import register_agent
 
-
-def demo_agent_cards() -> tuple[AgentCard, ...]:
-    """Return stable inspection, repair, and review agent identities."""
-    definitions = (
-        ("Python Inspection Agent", "python.inspect", "repository.read"),
-        ("Python Repair Agent", "python.repair", "repository.patch"),
-        ("Independent Review Agent", "python.review", "repository.diff"),
-    )
-    return tuple(
-        AgentCard(
-            id=uuid5(NAMESPACE_URL, f"aetherforge.demo-agent.{capability}"),
-            name=name,
-            version="1.0.0",
-            capabilities=(capability,),
-            allowed_tools=(tool,),
-        )
-        for name, capability, tool in definitions
-    )
+# Version 1 cards described roles that no executable agent stood behind.
+_RETIRED = tuple(
+    uuid5(NAMESPACE_URL, f"aetherforge.demo-agent.python.{role}")
+    for role in ("inspect", "repair", "review")
+)
 
 
 def seed_demo_agents(session: Session) -> int:
-    """Ensure each local demo agent exists and is active for repeatable runs."""
+    """Publish missing cards and refresh descriptions; return how many were added."""
     added = 0
-    for card in demo_agent_cards():
-        existing = session.scalar(
-            select(AgentCardRecord).where(
-                AgentCardRecord.name == card.name,
-                AgentCardRecord.version == card.version,
-            )
-        )
+    for card in published_cards():
+        existing = session.get(AgentCardRecord, card.id)
         if existing is None:
             register_agent(session, card)
             added += 1
-        else:
-            existing.capabilities = list(card.capabilities)
-            existing.allowed_tools = list(card.allowed_tools)
-            existing.active = True
-            existing.availability = "available"
+            continue
+        # Availability stays as an administrator left it.
+        existing.capabilities = list(card.capabilities)
+        existing.allowed_tools = list(card.allowed_tools)
+        existing.authorization_scopes = list(card.authorization_scopes)
+        existing.description = card.description
+        existing.execution_mode = card.execution_mode.value
+    for retired in session.scalars(select(AgentCardRecord).where(AgentCardRecord.id.in_(_RETIRED))):
+        retired.active = False
+    session.flush()
     return added
 
 
 def main() -> int:
-    """Seed the local registry and report how many agent cards were added."""
+    """Synchronize the registry and report how many agent cards were added."""
     with SessionLocal.begin() as session:
         added = seed_demo_agents(session)
-    print(f"Synchronized local demo agents; added {added} new agent cards.")
+    print(f"Synchronized {len(published_cards())} executable agents; added {added} new cards.")
     return 0
 
 

@@ -1,0 +1,24 @@
+{"id": "ch-01", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-02", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-03", "output": "{\"risk.policy\"}"}
+{"id": "ch-04", "output": "{\"risk.policy\"}"}
+{"id": "ch-05", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-06", "output": "{\"risk.policy\"}"}
+{"id": "ch-07", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-08", "output": "[\"risk.policy\"]"}
+{"id": "ch-09", "output": "{\"risk.policy\"}"}
+{"id": "ch-10", "output": "{\"risk.policy\": \"Every complaint must be registered within two days.\"}"}
+{"id": "ch-11", "output": "{\"risk.policy\"}"}
+{"id": "ch-12", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-13", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-14", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-15", "output": "{\"risk.policy\"}"}
+{"id": "ch-16", "output": "{\"risk.policy\"}"}
+{"id": "ch-17", "output": "{\"risk.policy\"}"}
+{"id": "ch-18", "output": "{\"risk.policy\": \"Maintenance schedule was not followed.\", \"specialists\": []}"}
+{"id": "ch-19", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-20", "output": "{\"risk.policy\"}"}
+{"id": "ch-21", "output": "{\"risk.policy\"}"}
+{"id": "ch-22", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-23", "output": "{\"specialists\":[\"risk.policy\"]}"}
+{"id": "ch-24", "output": "{\"specialists\":[\"risk.policy\"]}"}

@@ -1,7 +1,16 @@
 """Domain contract describing an available agent."""
 
 from dataclasses import dataclass
+from enum import StrEnum
 from uuid import UUID
+
+
+class ExecutionMode(StrEnum):
+    """How an agent produces its result; shown to reviewers, never inferred from its name."""
+
+    MODEL = "model"
+    RULES = "rules"
+    TOOL = "tool"
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,6 +22,11 @@ class AgentCard:
     version: str
     capabilities: tuple[str, ...]
     allowed_tools: tuple[str, ...] = ()
+    description: str = ""
+    input_kinds: tuple[str, ...] = ()
+    output_kind: str = "finding"
+    authorization_scopes: tuple[str, ...] = ()
+    execution_mode: ExecutionMode = ExecutionMode.RULES
 
     def __post_init__(self) -> None:
         """Reject incomplete or blank agent details."""

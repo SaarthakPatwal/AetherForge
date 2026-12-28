@@ -33,14 +33,14 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 
 ## ADR-005: Provider-independent model gateway
 
-- **Status:** Accepted
+- **Status:** Replaced by ADR-018.
 - **Decision:** Planning depends on the provider-independent `PlannerModel` protocol. Use a deterministic fake for the local planning checkpoint; add a real provider only after a baseline and cost/security requirements are defined.
 - **Reason:** Supports testing and limits provider coupling.
 - **Consequence:** Store provider/model identifiers and prompt versions with run records; do not claim fine-tuning in the MVP.
 
 ## ADR-006: Four initial executable agent roles
 
-- **Status:** Accepted
+- **Status:** Replaced by ADR-017. The original four fixed roles are now 23 registered agents.
 - **Decision:** Start with Planner, Repository/Coding, Testing, and Reviewer roles.
 - **Reason:** Covers the first repair workflow while keeping the first delivery bounded.
 - **Consequence:** The Reviewer must independently assess the agent proposing the patch.
@@ -61,7 +61,7 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 
 ## ADR-009: One-month deployable MVP target
 
-- **Status:** Accepted as a delivery target, not a guarantee
+- **Status:** Closed. The local product goes beyond this scope; hosting is still open.
 - **Decision:** Prioritize a deployed end-to-end Python repair workflow with controlled access, audit records, a patch, test evidence, independent review, and a human decision.
 - **Reason:** Demonstrate the core value within the user's target timeline.
 - **Consequence:** Defer fine-tuning, financial-risk scenarios, unrestricted repository execution, and advanced marketplace ranking.
@@ -78,7 +78,7 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Status:** Accepted for the local planning checkpoint
 - **Decision:** The local worker claims queued runs from PostgreSQL using row-level `FOR UPDATE SKIP LOCKED`; the API does not hold a request open while planning runs.
 - **Reason:** PostgreSQL already stores canonical run state, so the first worker can run without another queue service.
-- **Consequence:** The local worker has no lease or stale-claim recovery. Select hosted queue, retry, and recovery behavior before deployment.
+- **Consequence:** A run whose deadline has passed is failed by the next worker poll. An interrupted run is not resumed.
 
 ## ADR-012: Read-only GitHub inspection and evidence retention
 
@@ -103,8 +103,8 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 
 ## ADR-015: Split-cloud hosting for the single-owner controlled demo
 
-- **Status:** Superseded by ADR-016; retained as a future option.
-- **Decision:** Host the existing FastAPI application and bundled dashboards on Vercel, PostgreSQL on Neon, a one-run worker as a Cloud Run Job, and the fixed pagination runner as a private Cloud Run service. Gate the web entrypoint with one shared demo login. Run the setup job and worker job explicitly. See [CLOUD_DEPLOYMENT.md](CLOUD_DEPLOYMENT.md).
+- **Status:** Withdrawn. The Google Cloud Run path was never deployed and its code was removed.
+- **Decision:** Host the existing FastAPI application and bundled dashboards on Vercel, PostgreSQL on Neon, a one-run worker as a Cloud Run Job, and the fixed pagination runner as a private Cloud Run service. Gate the web entrypoint with one shared demo login. Run the setup job and worker job explicitly.
 - **Reason:** This gives the current controlled workflow a public demo URL without a purchased VPS or domain while keeping the runner private and the worker bounded to one run.
 - **Consequence:** Three provider accounts, Google billing, secret management, and a manual worker invocation are required. The login is not multi-user authentication. A hosted smoke test must pass before claiming deployment.
 
@@ -113,15 +113,38 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Status:** Accepted as the current deployment plan; live operation is unverified.
 - **Decision:** Host the existing Vercel API and dashboards against Neon Free. Run migrations, trusted seeding, and one queued worker run through a manually dispatched GitHub Actions workflow on a standard Ubuntu runner with the pinned Docker verification image. See [ZERO_UPFRONT_DEPLOYMENT.md](ZERO_UPFRONT_DEPLOYMENT.md).
 - **Reason:** The owner's Google Cloud account requires an activation prepayment. The current controlled demo can use existing free-plan accounts and included GitHub Actions compute without an always-on server.
-- **Consequence:** A run needs a manual workflow dispatch, a public allowlisted fixture repository, and private database settings in both Vercel and GitHub. The earlier Cloud Run plan in ADR-015 remains an option, but is not selected now. A hosted smoke test must pass before claiming deployment.
+- **Consequence:** A run needs a manual workflow dispatch, a public allowlisted fixture repository, and private database settings in both Vercel and GitHub. A hosted smoke test must pass before claiming deployment.
+
+## ADR-017: One swarm engine for every workflow
+
+- **Status:** Accepted
+- **Decision:** Repair and risk share one engine in the core package. It owns agent selection, replacement, recruitment, limits, evidence checks, and escalation. A journal interface writes to PostgreSQL in the application and to memory in tests and the showcase.
+- **Reason:** The earlier repair script and risk function duplicated ideas but shared no code, and the repair agents were database rows that nothing executed.
+- **Consequence:** A new workflow needs agents, a plan, and a report. LangGraph, Redis, Celery, and a vector database were considered and not added, because no current requirement needs them.
+
+## ADR-018: One model gateway, with source kept local by default
+
+- **Status:** Accepted
+- **Decision:** Ollama, OpenAI, and OpenRouter use one chat-completions client with strict schemas. Repository source goes to a hosted provider only after an explicit setting.
+- **Reason:** One path is easier to test and to secure than one adapter per provider.
+- **Consequence:** A provider must support structured output. Every model agent has a rule-based or tool-based fallback.
+
+## ADR-019: Execute patches only for approved cases
+
+- **Status:** Accepted
+- **Decision:** An objective must match a case in `repair_cases.json` before any patch is written or run. Held-out checks belong to the case.
+- **Reason:** Verification needs a trusted test, and running arbitrary repositories needs stronger isolation than a container.
+- **Consequence:** Adding a case is an administrator's code change. The hosted runner is narrower still: it runs only recorded fixes identified by hash.
+
+## ADR-020: Use the LoRA adapter only to propose specialists
+
+- **Status:** Accepted
+- **Decision:** The adapter classifies which specialists a signal needs. It runs as a separate local process and is optional. The coordinator validates its proposal and falls back to keyword rules.
+- **Reason:** The first adapter received the scenario label in its input, so it learned a lookup. Choosing a team from plain text is a real decision that can be measured against a baseline.
+- **Consequence:** Training libraries stay out of the application environment.
 
 ## Deferred decisions
 
-- Live model provider and model identifier.
-- Hosted queue/worker technology and retry/recovery semantics.
-- Hosting and authorization for a future multi-user service.
-- Hosted user authentication and provider authorization for private repositories (GitHub App or OAuth).
-- Artifact storage provider and retention period.
-- Public user authentication provider and authorization model.
-
-Resolve each deferred choice in the milestone where its implementation is required, and add an accepted decision here.
+- Sign-in and authorization for several users.
+- Isolation strong enough for unapproved repositories.
+- Hosted model provider, artifact storage, and data retention.
