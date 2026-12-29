@@ -56,10 +56,11 @@ See [Models](MODEL_INTEGRATION.md) for hosted providers and the fine-tuned route
 ## More options
 
 - **Groq (hosted, free plan):** set `AETHERFORGE_MODEL_PROVIDER=groq`, `AETHERFORGE_MODEL_NAME=openai/gpt-oss-20b`, and `GROQ_API_KEY` in `.env`.
+- **Search by meaning:** run `ollama pull nomic-embed-text` (about 274 MB) and set `AETHERFORGE_EMBEDDING_MODEL=nomic-embed-text` in `.env`. Recommended if you ask in plain words: it [finds the right file more often](EVALUATION.md#does-search-by-meaning-help).
 - **Your own projects:** see [Local projects](LOCAL_PROJECTS.md).
 - **Accounts:** set the `AETHERFORGE_AUTH_MODE` settings shown in `.env.example`.
 
-After pulling new code, run `uv run alembic upgrade head` again.
+After pulling new code, run `uv run alembic upgrade head` and both seed commands again, then restart the API and the worker.
 
 ## Start it
 
@@ -73,7 +74,7 @@ uv run uvicorn aetherforge_api.main:app
 uv run python -m aetherforge_api.worker
 ```
 
-Open <http://127.0.0.1:8000/>. A submitted run stays **Queued** until the worker is running.
+Open <http://127.0.0.1:8000/>. A submitted run stays **Queued** until the worker is running. If the worker stops during a run, start it again: it continues that run within about 45 seconds.
 
 ## Changing the screen
 

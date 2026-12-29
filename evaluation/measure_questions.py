@@ -38,6 +38,7 @@ from aetherforge_core.domain.task_plan import TaskPlan
 from aetherforge_core.swarm.contracts import (
     AgentOutput,
     CallRecord,
+    Progress,
     Selection,
     StructuredModel,
     SwarmOutcome,
@@ -82,6 +83,10 @@ class Tally:
     def completed(self, task: Task, card: AgentCard, output: AgentOutput) -> None: ...
 
     def event(self, event_type: str, summary: str) -> None: ...
+
+    def skipped(self, task: Task, reason: str) -> None: ...
+
+    def checkpoint(self, progress: Progress) -> None: ...
 
 
 def git(repository: Path, *arguments: str) -> bytes:

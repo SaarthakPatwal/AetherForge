@@ -1,0 +1,203 @@
+[
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "Why do people get logged out when they close their browser?",
+    "files": [
+      "src/flask/sessions.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "How does the site make sure a visitor did not tamper with what is remembered about them?",
+    "files": [
+      "src/flask/sessions.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "What picks up my changes and starts the program again while I am developing?",
+    "files": [
+      "src/flask/cli.py",
+      "src/flask/app.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "How are my private settings read from a file on disk when the program starts?",
+    "files": [
+      "src/flask/config.py",
+      "src/flask/cli.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "Where are little one-time notices for a visitor kept until the next page?",
+    "files": [
+      "src/flask/helpers.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "How do I send a visitor a document to save on their computer?",
+    "files": [
+      "src/flask/helpers.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "How are dates and other unusual values turned into text for a reply?",
+    "files": [
+      "src/flask/json/provider.py",
+      "src/flask/json/tag.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "Why does it complain that I am using something while nobody is visiting the site?",
+    "files": [
+      "src/flask/globals.py",
+      "src/flask/ctx.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "How does a page get filled in with my data before it is sent out?",
+    "files": [
+      "src/flask/templating.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "How can I split a large site into smaller pieces?",
+    "files": [
+      "src/flask/blueprints.py",
+      "src/flask/sansio/blueprints.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "Why am I warned that what I typed was lost when the address was slightly wrong?",
+    "files": [
+      "src/flask/debughelpers.py"
+    ]
+  },
+  {
+    "repo": "pallets/flask",
+    "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+    "question": "Where do messages about problems get printed when nobody set that up?",
+    "files": [
+      "src/flask/logging.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "Why does it hang forever when the other computer never answers?",
+    "files": [
+      "src/requests/adapters.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "What stops my password from being passed on when I am sent to a different site?",
+    "files": [
+      "src/requests/sessions.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "How does it know which letters and symbols a downloaded page uses?",
+    "files": [
+      "src/requests/utils.py",
+      "src/requests/models.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "How does it log in to a site that challenges me with a one-time puzzle?",
+    "files": [
+      "src/requests/auth.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "How does it reach the internet through a company's middleman computer?",
+    "files": [
+      "src/requests/adapters.py",
+      "src/requests/utils.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "How does it check that a secure site is really who it claims to be?",
+    "files": [
+      "src/requests/adapters.py",
+      "src/requests/certs.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "How are several files uploaded together in one go?",
+    "files": [
+      "src/requests/models.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "How does it remember what a site stored about me between visits?",
+    "files": [
+      "src/requests/cookies.py",
+      "src/requests/sessions.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "Why does it give up after being sent from page to page too many times?",
+    "files": [
+      "src/requests/sessions.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "Where does it look for saved user names and passwords in my home folder?",
+    "files": [
+      "src/requests/utils.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "Why does it not matter whether I write names in capital or small letters?",
+    "files": [
+      "src/requests/structures.py"
+    ]
+  },
+  {
+    "repo": "psf/requests",
+    "commit": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "question": "What should I copy into a problem report to describe my setup?",
+    "files": [
+      "src/requests/help.py"
+    ]
+  }
+]

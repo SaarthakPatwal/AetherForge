@@ -78,7 +78,7 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Status:** Accepted for the local planning checkpoint
 - **Decision:** The local worker claims queued runs from PostgreSQL using row-level `FOR UPDATE SKIP LOCKED`; the API does not hold a request open while planning runs.
 - **Reason:** PostgreSQL already stores canonical run state, so the first worker can run without another queue service.
-- **Consequence:** A run whose deadline has passed is failed by the next worker poll. An interrupted run is not resumed.
+- **Consequence:** A run whose deadline has passed is failed by the next worker poll. Interrupted runs were not resumed until ADR-024.
 
 ## ADR-012: Read-only GitHub inspection and evidence retention
 
@@ -168,3 +168,24 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Status:** Accepted
 - **Decision:** Ready tasks run together in one worker process; selection and acceptance stay sequential in plan order.
 - **Reason:** Hosted model calls spend their time waiting. Separate agent services would add operation without adding capability.
+
+## ADR-024: Resume interrupted runs from the audit records
+
+- **Status:** Accepted
+- **Decision:** A worker shows signs of life and holds a token. Another worker takes over a silent run, rebuilds the engine's state from the stored tasks, findings, and evidence plus a small checkpoint, and continues.
+- **Reason:** The records needed to continue already existed for the audit trail. Losing ten minutes of model work to a closed laptop was the largest weakness of the local setup.
+- **Consequence:** Refines ADR-011. An interrupted call is repeated. The token, not the clock, decides who may write.
+
+## ADR-025: Search by meaning with a local model and no vector database
+
+- **Status:** Accepted, off by default because it needs a download
+- **Decision:** Merge the word search with embeddings from a local Ollama model. Cache vectors by content hash in PostgreSQL. Only an address on this computer is accepted.
+- **Reason:** A question often uses other words than the code. On 24 plain questions a right file was among the first three 13 times instead of 6 ([measurement](EVALUATION.md#does-search-by-meaning-help)). Keeping it local avoids sending a whole repository to a provider.
+- **Consequence:** It needs one more model download. A vector database or extension becomes worthwhile only when searching across many repositories.
+
+## ADR-026: Let people add agents as instructions, not code
+
+- **Status:** Accepted
+- **Decision:** A person's agent is a name, a description, instructions, and permission to read code. It is private to its owner, optional in the plan, and limited to repository questions.
+- **Reason:** It opens the registry to users without running code from them.
+- **Consequence:** An own agent can influence the answer through its report, as any teammate can. It cannot recruit, approve, or reach other tools.

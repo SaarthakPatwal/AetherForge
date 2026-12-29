@@ -20,7 +20,11 @@ Objectives, repository text, evidence statements, model answers, patches, and te
 
 **Tools and budget.** An agent can call only the tools on its card. Time, retries, recruitment, tasks, and calls are all capped per run.
 
-**Models.** Hosted models never receive repository source unless `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. Ollama and the fine-tuned router must be on this computer. Provider error text is not stored or shown.
+**Agents that people create.** They are text, not code. Each is visible only to its owner, works only on repository questions, may use one read-only tool, and shares the run's limits. Its instructions go only into its own prompt.
+
+**Workers.** A worker that lost its run cannot write to it: every write checks the worker's token under the run's row lock.
+
+**Models.** Hosted models never receive repository source unless `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. Ollama, the embedding model, and the fine-tuned router must be on this computer. Provider error text is not stored or shown.
 
 **Accounts (optional).** Passwords are stored as scrypt hashes. A session is an HMAC-signed, expiring, HTTP-only, same-site cookie. Five wrong passwords lock an account for 15 minutes. Sign-up needs an invite code, each account sees only its own runs, and a daily run limit protects the model quota. Signing out clears the cookie but does not revoke a copied one before it expires; suspending the user does.
 
@@ -36,6 +40,7 @@ Objectives, repository text, evidence statements, model answers, patches, and te
 - Patched code shares a process with its checks, so hostile code could in principle fake a pass. The reviewed diff and the person's decision are the protection.
 - In the default single-owner mode the API has no sign-in of its own. Run it on this computer only, or behind the login gate in the deployment guides.
 - Apart from login lockout and the per-account daily run limit, there is no rate limiting, backup drill, or data retention schedule.
+- In accounts mode with a hosted model, people's own agents spend the shared model quota like any other run.
 
 ## Before a public release
 

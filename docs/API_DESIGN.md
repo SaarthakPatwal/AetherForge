@@ -7,6 +7,7 @@ Every route except health starts with `/api/v1`. The interactive reference is at
 | Route | Purpose |
 | --- | --- |
 | `POST /runs` | Start a repair: `repository_id`, `objective`, `limits`, optional `case_id` |
+| `POST /runs/question` | Ask about a public repository: `repository_url`, `question`, `limits`, optional `agent_ids` (up to three of your own agents) |
 | `POST /runs/risk` | Start a fictional risk investigation: `case_id`, `limits`, optional `simulate_failure` |
 | `GET /runs` | Recent runs, with `limit` and `offset` |
 | `GET /runs/{id}` | Status, limits, and final report |
@@ -15,7 +16,16 @@ Every route except health starts with `/api/v1`. The interactive reference is at
 | `GET /runs/{id}/review` | Read the decision |
 | `POST /runs/{id}/follow-up` | Start a new swarm after an `investigate` decision; allowed once |
 
-Limits are `max_duration_seconds`, `max_retries`, and `max_tool_calls`. A request never includes evidence, source code, commands, or URLs.
+Limits are `max_duration_seconds`, `max_retries`, and `max_tool_calls`. A request never includes evidence, source code, or commands. The only URL accepted is the address of a public GitHub repository.
+
+## Your own agents
+
+| Route | Purpose |
+| --- | --- |
+| `GET /own-agents` | The agents you created |
+| `POST /own-agents` | Create one: `name`, `description`, `instructions`, `may_search`; 409 if the name is taken or you have ten |
+| `PUT /own-agents/{id}` | Replace it with a new version, which has a new ID |
+| `DELETE /own-agents/{id}` | Take it out of use; finished runs keep their record |
 
 ## What a run recorded
 
@@ -35,10 +45,10 @@ Limits are `max_duration_seconds`, `max_retries`, and `max_tool_calls`. A reques
 
 | Route | Returns |
 | --- | --- |
-| `GET /agents`, `GET /agents/{id}` | Active agent cards; filter with `capability` |
+| `GET /agents`, `GET /agents/{id}` | Active built-in agent cards and your own; filter with `capability` |
 | `GET /repositories`, `GET /repositories/{id}` | Enrolled repositories |
 | `GET /repair-cases`, `GET /risk-cases` | Approved cases, without their answers |
-| `GET /runtime` | Whether a model, source sharing, and the router are configured |
+| `GET /runtime` | Whether a model, source sharing, search by meaning, and the router are configured |
 | `GET /health`, `GET /health/ready` | Process and database checks |
 
 ## Run states

@@ -1,0 +1,525 @@
+{
+  "embedding_model": "nomic-embed-text",
+  "agent_model": "ollama/llama3.1:8b",
+  "summary": {
+    "plain words": {
+      "cases": 24,
+      "words": {
+        "first": 4,
+        "top3": 6,
+        "top6": 13
+      },
+      "words and meaning": {
+        "first": 5,
+        "top3": 13,
+        "top6": 15
+      },
+      "agent with words": {
+        "first": 6,
+        "top3": 8,
+        "top6": 8
+      },
+      "agent with words and meaning": {
+        "first": 8,
+        "top3": 12,
+        "top6": 12
+      }
+    },
+    "bug reports": {
+      "cases": 9,
+      "words": {
+        "first": 2,
+        "top3": 5,
+        "top6": 8
+      },
+      "words and meaning": {
+        "first": 4,
+        "top3": 7,
+        "top6": 8
+      },
+      "agent with words": {
+        "first": 5,
+        "top3": 7,
+        "top6": 7
+      },
+      "agent with words and meaning": {
+        "first": 5,
+        "top3": 8,
+        "top6": 8
+      }
+    }
+  },
+  "cases": [
+    {
+      "set": "plain words",
+      "question": "Why do people get logged out when they close their browser?",
+      "gold": [
+        "src/flask/sessions.py"
+      ],
+      "rank": {
+        "words": 12,
+        "words and meaning": 7,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 21.8
+    },
+    {
+      "set": "plain words",
+      "question": "How does the site make sure a visitor did not tamper with what is remembered about them?",
+      "gold": [
+        "src/flask/sessions.py"
+      ],
+      "rank": {
+        "words": 3,
+        "words and meaning": 1,
+        "agent with words": 1,
+        "agent with words and meaning": 1
+      },
+      "seconds": 11.6
+    },
+    {
+      "set": "plain words",
+      "question": "What picks up my changes and starts the program again while I am developing?",
+      "gold": [
+        "src/flask/cli.py",
+        "src/flask/app.py"
+      ],
+      "rank": {
+        "words": 1,
+        "words and meaning": 2,
+        "agent with words": 1,
+        "agent with words and meaning": 1
+      },
+      "seconds": 9.3
+    },
+    {
+      "set": "plain words",
+      "question": "How are my private settings read from a file on disk when the program starts?",
+      "gold": [
+        "src/flask/config.py",
+        "src/flask/cli.py"
+      ],
+      "rank": {
+        "words": 1,
+        "words and meaning": 1,
+        "agent with words": 1,
+        "agent with words and meaning": 2
+      },
+      "seconds": 9.9
+    },
+    {
+      "set": "plain words",
+      "question": "Where are little one-time notices for a visitor kept until the next page?",
+      "gold": [
+        "src/flask/helpers.py"
+      ],
+      "rank": {
+        "words": 5,
+        "words and meaning": 13,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 10.0
+    },
+    {
+      "set": "plain words",
+      "question": "How do I send a visitor a document to save on their computer?",
+      "gold": [
+        "src/flask/helpers.py"
+      ],
+      "rank": {
+        "words": 1,
+        "words and meaning": 1,
+        "agent with words": null,
+        "agent with words and meaning": 1
+      },
+      "seconds": 9.6
+    },
+    {
+      "set": "plain words",
+      "question": "How are dates and other unusual values turned into text for a reply?",
+      "gold": [
+        "src/flask/json/provider.py",
+        "src/flask/json/tag.py"
+      ],
+      "rank": {
+        "words": 12,
+        "words and meaning": 3,
+        "agent with words": null,
+        "agent with words and meaning": 3
+      },
+      "seconds": 9.8
+    },
+    {
+      "set": "plain words",
+      "question": "Why does it complain that I am using something while nobody is visiting the site?",
+      "gold": [
+        "src/flask/globals.py",
+        "src/flask/ctx.py"
+      ],
+      "rank": {
+        "words": 6,
+        "words and meaning": 5,
+        "agent with words": 2,
+        "agent with words and meaning": null
+      },
+      "seconds": 11.7
+    },
+    {
+      "set": "plain words",
+      "question": "How does a page get filled in with my data before it is sent out?",
+      "gold": [
+        "src/flask/templating.py"
+      ],
+      "rank": {
+        "words": null,
+        "words and meaning": null,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 11.6
+    },
+    {
+      "set": "plain words",
+      "question": "How can I split a large site into smaller pieces?",
+      "gold": [
+        "src/flask/blueprints.py",
+        "src/flask/sansio/blueprints.py"
+      ],
+      "rank": {
+        "words": null,
+        "words and meaning": 7,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 13.2
+    },
+    {
+      "set": "plain words",
+      "question": "Why am I warned that what I typed was lost when the address was slightly wrong?",
+      "gold": [
+        "src/flask/debughelpers.py"
+      ],
+      "rank": {
+        "words": null,
+        "words and meaning": 5,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 10.3
+    },
+    {
+      "set": "plain words",
+      "question": "Where do messages about problems get printed when nobody set that up?",
+      "gold": [
+        "src/flask/logging.py"
+      ],
+      "rank": {
+        "words": 20,
+        "words and meaning": 24,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 11.5
+    },
+    {
+      "set": "plain words",
+      "question": "Why does it hang forever when the other computer never answers?",
+      "gold": [
+        "src/requests/adapters.py"
+      ],
+      "rank": {
+        "words": 6,
+        "words and meaning": 13,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 12.2
+    },
+    {
+      "set": "plain words",
+      "question": "What stops my password from being passed on when I am sent to a different site?",
+      "gold": [
+        "src/requests/sessions.py"
+      ],
+      "rank": {
+        "words": 7,
+        "words and meaning": 3,
+        "agent with words": null,
+        "agent with words and meaning": 1
+      },
+      "seconds": 15.1
+    },
+    {
+      "set": "plain words",
+      "question": "How does it know which letters and symbols a downloaded page uses?",
+      "gold": [
+        "src/requests/utils.py",
+        "src/requests/models.py"
+      ],
+      "rank": {
+        "words": 5,
+        "words and meaning": 2,
+        "agent with words": 2,
+        "agent with words and meaning": 1
+      },
+      "seconds": 11.1
+    },
+    {
+      "set": "plain words",
+      "question": "How does it log in to a site that challenges me with a one-time puzzle?",
+      "gold": [
+        "src/requests/auth.py"
+      ],
+      "rank": {
+        "words": 6,
+        "words and meaning": 3,
+        "agent with words": 1,
+        "agent with words and meaning": 1
+      },
+      "seconds": 11.0
+    },
+    {
+      "set": "plain words",
+      "question": "How does it reach the internet through a company's middleman computer?",
+      "gold": [
+        "src/requests/adapters.py",
+        "src/requests/utils.py"
+      ],
+      "rank": {
+        "words": 1,
+        "words and meaning": 1,
+        "agent with words": 1,
+        "agent with words and meaning": 2
+      },
+      "seconds": 11.0
+    },
+    {
+      "set": "plain words",
+      "question": "How does it check that a secure site is really who it claims to be?",
+      "gold": [
+        "src/requests/adapters.py",
+        "src/requests/certs.py"
+      ],
+      "rank": {
+        "words": 8,
+        "words and meaning": 14,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 10.9
+    },
+    {
+      "set": "plain words",
+      "question": "How are several files uploaded together in one go?",
+      "gold": [
+        "src/requests/models.py"
+      ],
+      "rank": {
+        "words": 4,
+        "words and meaning": 2,
+        "agent with words": null,
+        "agent with words and meaning": 3
+      },
+      "seconds": 10.7
+    },
+    {
+      "set": "plain words",
+      "question": "How does it remember what a site stored about me between visits?",
+      "gold": [
+        "src/requests/cookies.py",
+        "src/requests/sessions.py"
+      ],
+      "rank": {
+        "words": null,
+        "words and meaning": 7,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 10.7
+    },
+    {
+      "set": "plain words",
+      "question": "Why does it give up after being sent from page to page too many times?",
+      "gold": [
+        "src/requests/sessions.py"
+      ],
+      "rank": {
+        "words": 3,
+        "words and meaning": 1,
+        "agent with words": 1,
+        "agent with words and meaning": 1
+      },
+      "seconds": 10.5
+    },
+    {
+      "set": "plain words",
+      "question": "Where does it look for saved user names and passwords in my home folder?",
+      "gold": [
+        "src/requests/utils.py"
+      ],
+      "rank": {
+        "words": 4,
+        "words and meaning": 2,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 8.1
+    },
+    {
+      "set": "plain words",
+      "question": "Why does it not matter whether I write names in capital or small letters?",
+      "gold": [
+        "src/requests/structures.py"
+      ],
+      "rank": {
+        "words": null,
+        "words and meaning": 7,
+        "agent with words": null,
+        "agent with words and meaning": null
+      },
+      "seconds": 13.9
+    },
+    {
+      "set": "plain words",
+      "question": "What should I copy into a problem report to describe my setup?",
+      "gold": [
+        "src/requests/help.py"
+      ],
+      "rank": {
+        "words": 7,
+        "words and meaning": 2,
+        "agent with words": null,
+        "agent with words and meaning": 1
+      },
+      "seconds": 11.2
+    },
+    {
+      "set": "bug reports",
+      "question": "Raise error when blueprint name contains a dot\nThis is required since every dot is now sig",
+      "gold": [
+        "src/flask/blueprints.py"
+      ],
+      "rank": {
+        "words": 2,
+        "words and meaning": 1,
+        "agent with words": 1,
+        "agent with words and meaning": 1
+      },
+      "seconds": 13.7
+    },
+    {
+      "set": "bug reports",
+      "question": "Add a file mode parameter to flask.Config.from_file()\nPython 3.11 introduced native TOML s",
+      "gold": [
+        "src/flask/config.py"
+      ],
+      "rank": {
+        "words": 2,
+        "words and meaning": 1,
+        "agent with words": 1,
+        "agent with words and meaning": 1
+      },
+      "seconds": 12.7
+    },
+    {
+      "set": "bug reports",
+      "question": "Flask routes to return domain/sub-domains information\nCurrently when checking **flask rout",
+      "gold": [
+        "src/flask/cli.py"
+      ],
+      "rank": {
+        "words": 5,
+        "words and meaning": 2,
+        "agent with words": null,
+        "agent with words and meaning": 2
+      },
+      "seconds": 16.8
+    },
+    {
+      "set": "bug reports",
+      "question": "`Session.resolve_redirects` copies the original request for all subsequent requests, can c",
+      "gold": [
+        "requests/sessions.py"
+      ],
+      "rank": {
+        "words": 1,
+        "words and meaning": 1,
+        "agent with words": 2,
+        "agent with words and meaning": 2
+      },
+      "seconds": 14.2
+    },
+    {
+      "set": "bug reports",
+      "question": "socket.error exception not caught/wrapped in a requests exception (ConnectionError perhaps",
+      "gold": [
+        "requests/models.py"
+      ],
+      "rank": {
+        "words": 1,
+        "words and meaning": 2,
+        "agent with words": 2,
+        "agent with words and meaning": 1
+      },
+      "seconds": 15.9
+    },
+    {
+      "set": "bug reports",
+      "question": "method = builtin_str(method) problem\nIn requests/sessions.py is a command:\n\nmethod = built",
+      "gold": [
+        "requests/sessions.py"
+      ],
+      "rank": {
+        "words": 6,
+        "words and meaning": 3,
+        "agent with words": 1,
+        "agent with words and meaning": 1
+      },
+      "seconds": 9.8
+    },
+    {
+      "set": "bug reports",
+      "question": "urllib3 exceptions passing through requests API\nI don't know if it's a design goal of requ",
+      "gold": [
+        "requests/adapters.py"
+      ],
+      "rank": {
+        "words": 6,
+        "words and meaning": 14,
+        "agent with words": 1,
+        "agent with words and meaning": null
+      },
+      "seconds": 11.4
+    },
+    {
+      "set": "bug reports",
+      "question": "Uncertain about content/text vs iter_content(decode_unicode=True/False)\nWhen requesting an",
+      "gold": [
+        "requests/utils.py"
+      ],
+      "rank": {
+        "words": null,
+        "words and meaning": 5,
+        "agent with words": null,
+        "agent with words and meaning": 2
+      },
+      "seconds": 12.1
+    },
+    {
+      "set": "bug reports",
+      "question": "Allow lists in the dict values of the hooks argument\nCurrently the Request class has a .re",
+      "gold": [
+        "requests/models.py"
+      ],
+      "rank": {
+        "words": 2,
+        "words and meaning": 1,
+        "agent with words": 1,
+        "agent with words and meaning": 1
+      },
+      "seconds": 11.6
+    }
+  ]
+}

@@ -42,9 +42,12 @@ With a hosted model, code from the repository is sent to that provider only when
 | Diagnosis, patches, patch review, risk assessments, combined insight, challenge | A language model: local through Ollama, or hosted through Groq, OpenAI, or OpenRouter |
 | Choosing risk specialists | Keyword rules, or an optional fine-tuned adapter |
 | Agent selection, limits, evidence checks, patch policy, tests, confidence, final state | Ordinary code. A model cannot change these |
+| Search in a repository | By words; with an optional local embedding model, by meaning too |
 | Backups | Rule-based agents take over if a model fails or is not configured |
 
-The dashboard labels every agent as **model**, **rules**, or **tool**, and lists each call.
+You can also add **your own agents** to repository questions: write a name and a job in plain words, and tick it when you ask.
+
+The dashboard has three tabs: **Ask** for repository questions, **Agents** for yours and the built-in ones, and **Demos** for repair and risk. It draws the task graph while the team works, labels every agent as **model**, **rules**, or **tool**, and lists each call. If the worker crashes, the next one [continues the run](docs/ARCHITECTURE.md#continuing-after-a-crash) and keeps the finished work.
 
 ## Run it
 
@@ -61,6 +64,7 @@ You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/D
 | Same, on 120 generated test cases | 61%, compared with 7% and 5% |
 | Right file named first on 9 real bug reports, `llama3.1:8b` | swarm 4, one agent 5, keyword search 2 |
 | Same, right file among three | swarm 6, one agent 6, keyword search 5; the swarm used 3.6 times the tokens of one agent |
+| Right file in the first three, 24 questions in plain words, search without an agent | 13 with search by meaning, 6 by words |
 
 [Evaluation](docs/EVALUATION.md) explains the method and the limits.
 

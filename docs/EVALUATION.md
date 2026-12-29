@@ -45,7 +45,38 @@ Then, with the model and `PYTHONPATH` set, and `$data` holding that folder's pat
 uv run python -m evaluation.measure_questions --rows $data\requests.json $data\flask.json --repos $data
 ```
 
+Search by meaning was added, and the wording of the investigator's instructions changed, after this measurement. The table has not been rerun since.
+
 The results are in `evaluation/question_report.json`. Nothing from the two repositories is executed.
+
+## Does search by meaning help?
+
+People rarely use the words the code uses. This compares search by words alone with words and meaning together (`nomic-embed-text`), on the same nine bug reports and on 24 questions in plain words about the same two projects, such as "Why do people get logged out when they close their browser?". "Agent" is the Code Searcher with `llama3.1:8b`, choosing its own searches. The numbers count how often a right file is among the first three. Run on 29 December 2026.
+
+| Who searches | Questions | Words | Words and meaning | Gained / lost |
+| --- | --- | ---: | ---: | ---: |
+| Search alone | 24 in plain words | 6 | **13** | 7 / 0 |
+| Search alone | 9 bug reports | 5 | 7 | 2 / 0 |
+| Agent | 24 in plain words | 8 | **12** | 5 / 1 |
+| Agent | 9 bug reports | 7 | 8 | 2 / 1 |
+
+**Search by meaning helps the search itself, most on questions in plain words.** For the agent the numbers point the same way, but the difference is small enough to be chance (exact sign test over all 33: search alone p = 0.004, agent p = 0.18).
+
+**How to read this**
+
+- Half of the plain questions still end without a right file in the agent's three.
+- The right file in *first* place barely changed: 6 to 9 of 33 for search alone, 11 to 13 for the agent.
+- The 24 questions and their right files were written by the AI assistant that helped build this project. They were fixed before the first result was seen, but they are not independent.
+- It measures finding files, not the quality of the final answer.
+- The first question about a repository takes 13 to 20 seconds longer while its code is indexed. Later ones reuse the index.
+
+With the same two clones and data files as above, and `AETHERFORGE_EMBEDDING_MODEL=nomic-embed-text` set:
+
+```powershell
+uv run python -m evaluation.measure_search --rows $data\requests.json $data\flask.json --repos $data --agent
+```
+
+The questions are in `evaluation/plain_questions.json`, the results in `evaluation/search_report.json`.
 
 ## Repair with a local model
 
