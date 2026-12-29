@@ -1,0 +1,12 @@
+{
+  "name": "aetherforge-web",
+  "private": true,
+  "description": "The AetherForge screen. Compiled files are committed, so running the app needs no Node.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

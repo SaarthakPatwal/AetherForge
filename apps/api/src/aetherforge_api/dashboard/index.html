@@ -6,11 +6,11 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
     <title>AetherForge workspace</title>
     <link rel="stylesheet" href="style.css">
-    <script src="app.js" defer></script>
+    <script type="module" src="app.js"></script>
   </head>
   <body>
     <header>
-      <strong>AetherForge</strong>
+      <div class="brand"><strong>AetherForge</strong><span>Agent swarm orchestration</span></div>
       <span id="runtime">Checking runtime…</span>
       <span id="account" hidden><span id="who"></span> <button id="logout" type="button">Sign out</button></span>
     </header>
@@ -30,11 +30,11 @@
         <section>
           <h2>New run</h2>
           <form id="create">
-            <fieldset class="switch">
+            <fieldset class="tabs">
               <legend>Workflow</legend>
-              <label><input type="radio" name="workflow" value="question" checked> Ask about a GitHub repo</label>
-              <label><input type="radio" name="workflow" value="repair"> Repair code</label>
-              <label><input type="radio" name="workflow" value="risk"> Investigate risk</label>
+              <label><input type="radio" name="workflow" value="question" checked><span>Ask about a GitHub repo</span></label>
+              <label><input type="radio" name="workflow" value="repair"><span>Repair code</span></label>
+              <label><input type="radio" name="workflow" value="risk"><span>Investigate risk</span></label>
             </fieldset>
             <div id="question-fields">
               <label>Public Python repository<input id="repo-url" type="url" maxlength="200" placeholder="https://github.com/owner/name"></label>
@@ -59,7 +59,7 @@
               </label>
             </div>
             <p class="muted" id="limits"></p>
-            <button id="submit" class="primary">Start run</button>
+            <button id="submit" class="primary wide">Start run</button>
           </form>
         </section>
         <section>
@@ -69,26 +69,34 @@
         </section>
       </aside>
       <main>
-        <section id="empty">
-          <h1>Agent registry</h1>
-          <p>The coordinator picks a temporary team from these agents for each objective. Choose a run, or start one.</p>
-          <div class="scroll"><table>
-            <thead><tr><th>Agent</th><th>Works by</th><th>Capability</th><th>What it does</th></tr></thead>
-            <tbody id="registry"></tbody>
-          </table></div>
-        </section>
+        <div id="empty">
+          <section>
+            <h1>A temporary team for every question</h1>
+            <p>The swarm is assembled for one objective and dissolved when you decide.</p>
+            <ol class="how">
+              <li><strong>Plan</strong><span>Work out which skills the job needs.</span></li>
+              <li><strong>Recruit</strong><span>Pick agents from the registry by skill and track record.</span></li>
+              <li><strong>Challenge</strong><span>Agents share evidence, replace failures and dispute the answer.</span></li>
+              <li><strong>Decide</strong><span>You approve, reject or ask for more.</span></li>
+            </ol>
+          </section>
+          <section>
+            <h2>Agent registry</h2>
+            <div class="scroll"><table>
+              <thead><tr><th>Agent</th><th>Works by</th><th>Capability</th><th>What it does</th></tr></thead>
+              <tbody id="registry"></tbody>
+            </table></div>
+          </section>
+        </div>
         <div id="run" hidden>
           <section class="run-head">
             <p id="kind" class="muted"></p>
             <h1 id="title"></h1>
-            <p><span id="status" class="status"></span> <span id="usage" class="muted"></span></p>
+            <p><span id="status" class="pill"></span> <span id="usage" class="muted"></span></p>
+            <progress id="usage-bar" max="1" value="0" aria-label="Share of the call budget used"></progress>
             <p id="next-step"></p>
             <button id="cancel" type="button">Cancel run</button>
             <button id="back" type="button">Agent registry</button>
-          </section>
-          <section>
-            <h2>Swarm progress</h2>
-            <ol id="tasks" class="steps"></ol>
           </section>
           <section id="result">
             <h2 id="result-title">Result</h2>
@@ -111,21 +119,25 @@
             <button id="follow-up" type="button" class="primary" hidden>Start follow-up swarm</button>
           </section>
           <section>
-            <h2>Findings the agents exchanged</h2>
-            <div id="findings"></div>
+            <h2>The team at work</h2>
+            <ol id="tasks" class="team"></ol>
           </section>
           <section>
-            <h2>Evidence</h2>
-            <div id="evidence"></div>
-          </section>
-          <section>
-            <h2>Model and tool calls</h2>
-            <div class="scroll"><table>
-              <thead><tr><th>Agent</th><th>Call</th><th>Result</th><th>Time</th><th>Tokens in / out</th></tr></thead>
-              <tbody id="calls"></tbody>
-            </table></div>
-          </section>
-          <section>
+            <details>
+              <summary>Findings the agents exchanged</summary>
+              <div id="findings"></div>
+            </details>
+            <details>
+              <summary>Evidence</summary>
+              <div id="evidence"></div>
+            </details>
+            <details>
+              <summary>Model and tool calls</summary>
+              <div class="scroll"><table>
+                <thead><tr><th>Agent</th><th>Call</th><th>Result</th><th>Time</th><th>Tokens in / out</th></tr></thead>
+                <tbody id="calls"></tbody>
+              </table></div>
+            </details>
             <details>
               <summary>Audit trail (<span id="event-count">0</span> events)</summary>
               <ol id="events"></ol>

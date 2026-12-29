@@ -5,6 +5,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from uuid import UUID
 
 from aetherforge_core.domain.run_limits import RunLimits
@@ -317,8 +318,10 @@ def _team(outcome: SwarmOutcome) -> list[dict[str, str]]:
 
 def build_worker(config: Settings) -> RunWorker:
     """Create a worker from local configuration, without contacting any provider."""
+    token = config.github_token.get_secret_value() if config.github_token else ""
     return RunWorker(
         SessionLocal,
+        fetch=partial(http_fetch, token=token),
         model=build_model(config),
         router=AdapterRouter(config.router_url) if config.router_url else None,
         verifier=runner_verifier(config.fixed_runner_url) if config.fixed_runner_url else None,

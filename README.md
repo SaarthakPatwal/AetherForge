@@ -33,7 +33,7 @@ An approval is a recorded decision. AetherForge never applies, merges, or deploy
 
 **Repository question:** download one commit → choose specialists from the question → search and read → explain → challenge → person. The repository is read in memory and never executed, so a suggested change is labelled untested. Citations and file names are checked against what was actually read.
 
-With a hosted model, code from the repository is sent to that provider only when `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. Accuracy on real bug reports has not been measured yet. A small local model such as `llama3.1:8b` can name the right file and still explain it wrongly.
+With a hosted model, code from the repository is sent to that provider only when `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. On nine real bug reports with a small local model, [the swarm was not better than one agent](docs/EVALUATION.md). A small local model such as `llama3.1:8b` can name the right file and still explain it wrongly.
 
 ## Where AI is used
 
@@ -59,6 +59,8 @@ You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/D
 | Same held-out bugs, hosted `gpt-oss-20b` on Groq | 6 of 6 |
 | Fine-tuned router, exact team on 24 handwritten cases | 67%, compared with 13% for keyword rules and 8% for the base model |
 | Same, on 120 generated test cases | 61%, compared with 7% and 5% |
+| Right file named first on 9 real bug reports, `llama3.1:8b` | swarm 4, one agent 5, keyword search 2 |
+| Same, right file among three | swarm 6, one agent 6, keyword search 5; the swarm used 3.6 times the tokens of one agent |
 
 [Evaluation](docs/EVALUATION.md) explains the method and the limits.
 
@@ -68,12 +70,13 @@ You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/D
 - It is not hosted yet. The [free deployment guide](docs/ZERO_UPFRONT_DEPLOYMENT.md) is prepared but unverified.
 - Accounts are optional and basic: sign-up with an invite code, with no password reset.
 - Of the hosted providers, only Groq has been tried with a live account.
-- The model checks are small and were run by the author of the cases. They show that the workflow works, not how well it would do on unfamiliar code.
+- The repair and routing checks are small and were run by the author of the cases. They show that the workflow works, not how well it would do on unfamiliar code.
 
 ## Repository layout
 
 ```text
-apps/api/                   API, worker, dashboard, migrations
+apps/api/                   API, worker, compiled dashboard, migrations
+apps/web/                   The dashboard's TypeScript source
 packages/aetherforge_core/  Swarm engine, risk workflow, patch policy, sandbox
 evaluation/                 Approved repair cases, fictional risk cases, evaluation runs
 training/                   Data, training, benchmark, and server for the fine-tuned router

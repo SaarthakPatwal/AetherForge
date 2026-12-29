@@ -18,6 +18,8 @@ Set these in `.env`, then restart the API and the worker.
 
 A Claude or ChatGPT subscription does not include API access. **Groq has been tested with a live account. OpenAI and OpenRouter have been tested only against simulated responses.**
 
+Local models are reached through Ollama's own API. It forces each reply into the expected shape and accepts a context size, `AETHERFORGE_OLLAMA_CONTEXT` (default 8192).
+
 ## What a hosted model may see
 
 Risk cases are fictional, so hosted models may read them. Repository source is different: with `groq`, `openai`, or `openrouter`, the repair agents that read source stay rule-based until you set `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. The audit trail records when a model was withheld. A repair objective that matches no approved case may still be sent to the hosted model for matching, so do not put confidential text in an objective.

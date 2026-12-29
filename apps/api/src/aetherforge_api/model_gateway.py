@@ -184,6 +184,114 @@ class ChatModel:
         )
 
 
+class OllamaModel:
+    """A local model reached through Ollama's own API.
+
+    Unlike its OpenAI-compatible endpoint, this one accepts a context size and forces the
+    reply to match a JSON schema while it is being written, tool choices included.
+    """
+
+    is_local = True
+    may_receive_source = True
+
+    def __init__(
+        self, base_url: str, model: str, *, context: int = 8192, timeout: float = 150.0
+    ) -> None:
+        if not is_loopback(base_url):
+            raise ValueError("AETHERFORGE_OLLAMA_URL must point to this machine.")
+        self._url = base_url.rstrip("/").removesuffix("/v1") + "/api/chat"
+        self._model = model
+        self._context = context
+        self._timeout = timeout
+
+    @property
+    def model_id(self) -> str:
+        return f"ollama/{self._model}"
+
+    def complete[T: BaseModel](
+        self, *, system: str, user: str, schema: type[T], max_tokens: int, variation: int = 0
+    ) -> ModelReply[T]:
+        offered = schema.tools if issubclass(schema, ToolTurn) else ()
+        if offered:
+            system = f"{system}\n\n{_describe_tools(offered)}"
+        body = {
+            "model": self._model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "stream": False,
+            "format": _tool_format(offered) if offered else schema.model_json_schema(),
+            "options": {
+                "num_ctx": self._context,
+                "num_predict": max_tokens,
+                "temperature": 0.7 if variation else 0,
+                "seed": 7 + variation,
+            },
+        }
+        request = urllib.request.Request(
+            self._url,
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self._timeout) as response:
+                answer = json.loads(response.read(1_000_000))
+        except (OSError, ValueError) as error:
+            raise ModelUnavailable(f"Provider error: {type(error).__name__}.") from None
+        if answer.get("done_reason") != "stop":
+            raise ModelUnavailable("The model response was incomplete.")
+        try:
+            content = str(answer["message"]["content"])
+            value = schema.model_validate_json(content)
+        except KeyError, TypeError, ValueError:
+            raise ModelUnavailable("The model answer did not match its schema.") from None
+        if isinstance(value, ToolTurn) and value.tool not in _tool_names(offered):
+            raise ModelUnavailable("The model called a tool that was not offered.")
+        return ModelReply(
+            value=value,
+            model_id=self.model_id,
+            input_tokens=int(answer.get("prompt_eval_count", 0)),
+            output_tokens=int(answer.get("eval_count", 0)),
+        )
+
+
+def _tool_names(tools: tuple[dict[str, Any], ...]) -> set[str]:
+    return {tool["function"]["name"] for tool in tools}
+
+
+def _tool_format(tools: tuple[dict[str, Any], ...]) -> dict[str, Any]:
+    """One JSON shape per tool, so arguments cannot belong to the wrong tool."""
+
+    def shape(function: dict[str, Any]) -> dict[str, Any]:
+        arguments = {**function["parameters"], "additionalProperties": False}
+        return {
+            "type": "object",
+            "properties": {
+                "tool": {"type": "string", "enum": [function["name"]]},
+                "arguments": arguments,
+            },
+            "required": ["tool", "arguments"],
+            "additionalProperties": False,
+        }
+
+    shapes = [shape(tool["function"]) for tool in tools]
+    return shapes[0] if len(shapes) == 1 else {"anyOf": shapes}
+
+
+def _describe_tools(tools: tuple[dict[str, Any], ...]) -> str:
+    """The schema is not shown to the model, so say what each tool and argument means."""
+    lines = ['Reply with JSON: {"tool": name, "arguments": {...}}. Tools:']
+    for tool in tools:
+        function = tool["function"]
+        lines.append(f"- {function['name']}: {function['description']}")
+        for name, rule in function["parameters"]["properties"].items():
+            if rule.get("description"):
+                lines.append(f"    {name}: {rule['description']}")
+    return "\n".join(lines)
+
+
 def _tool_call[T: BaseModel](schema: type[T], message: Any) -> T:
     """Accept only a call to one of the offered tools, with JSON arguments."""
     calls = message.tool_calls
@@ -197,7 +305,7 @@ def _tool_call[T: BaseModel](schema: type[T], message: Any) -> T:
     return schema.model_validate({"tool": name, "arguments": arguments})
 
 
-def build_model(config: Settings) -> ChatModel | None:
+def build_model(config: Settings) -> ChatModel | OllamaModel | None:
     """Create the configured model, or ``None`` when agents should stay rule-based."""
     provider = config.model_provider
     if provider == "none":
@@ -205,17 +313,8 @@ def build_model(config: Settings) -> ChatModel | None:
     if not config.model_name.strip():
         raise ValueError("Set AETHERFORGE_MODEL_NAME when a model provider is configured.")
     if provider == "ollama":
-        if not is_loopback(config.ollama_url):
-            raise ValueError("AETHERFORGE_OLLAMA_URL must point to this machine.")
         # A cold start loads several gigabytes, so the first call is allowed to be slow.
-        client = OpenAI(api_key="local", base_url=config.ollama_url, timeout=150.0, max_retries=0)
-        return ChatModel(
-            client,
-            provider=provider,
-            model=config.model_name,
-            is_local=True,
-            may_receive_source=True,
-        )
+        return OllamaModel(config.ollama_url, config.model_name, context=config.ollama_context)
     key = {
         "groq": config.groq_api_key,
         "openai": config.openai_api_key,

@@ -34,3 +34,6 @@ Thumbs.db
 training/outputs/
 training/.hf-cache/
 training/.model/
+
+# Front-end build tools
+apps/web/node_modules/

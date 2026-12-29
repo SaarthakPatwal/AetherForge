@@ -7,10 +7,13 @@ import pytest
 from aetherforge_api.repo_source import (
     RepositoryError,
     fetch_snapshot,
+    github_request,
     keywords,
     parse_repository_url,
     read_archive,
+    resolve_path,
     search,
+    window_start,
 )
 
 from tests.support import repository_fetch, zipped
@@ -65,3 +68,31 @@ def test_a_snapshot_is_pinned_to_one_commit() -> None:
     snapshot = fetch_snapshot("https://github.com/o/n", fetch)
     assert snapshot.sha == "a" * 40 and snapshot.files == {"a.py": "x = 1\n"}
     assert asked[-1].endswith("/zip/" + "a" * 40)
+
+
+def test_reading_starts_at_the_function_that_holds_the_line() -> None:
+    code = "import os\n\n\n@cached\ndef total(items):\n    first = 0\n    return first\n"
+    files = {"shop/cart.py": code, "bad.py": "def (:\n"}
+    assert window_start(files, "shop/cart.py", 7) == 4
+    assert window_start(files, "bad.py", 1) == 1
+    assert resolve_path(files, "cart.py") == "shop/cart.py"
+    assert resolve_path(files, "missing.py") is None and resolve_path(files, "") is None
+
+
+def test_a_github_token_goes_to_the_api_alone_and_not_across_redirects() -> None:
+    api = github_request("https://api.github.com/repos/o/n", "a", "secret")
+    assert api.get_header("Authorization") == "Bearer secret"
+    # Headers in this set are the ones urllib copies onto a redirected request.
+    assert "Authorization" not in api.headers
+    other = github_request("https://codeload.github.com/o/n/zip/x", "a", "secret")
+    assert other.get_header("Authorization") is None
+
+
+def test_file_names_are_understood_however_a_model_writes_them() -> None:
+    files = {"src/shop/cart.py": "", "shop/models.py": "", "setup.py": ""}
+    assert resolve_path(files, "src/shop/cart.py:84-163") == "src/shop/cart.py"
+    installed = "/usr/lib/python3/site-packages/shop-1.0.egg/shop/models.py"
+    assert resolve_path(files, installed) == "shop/models.py"
+    assert resolve_path(files, "/usr/lib/site-packages/shop/cart.py") == "src/shop/cart.py"
+    # Someone else's file with a common name is not this repository's file.
+    assert resolve_path(files, "/usr/lib/other/setup.py") is None

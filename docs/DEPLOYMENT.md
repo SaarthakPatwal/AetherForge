@@ -75,6 +75,20 @@ uv run python -m aetherforge_api.worker
 
 Open <http://127.0.0.1:8000/>. A submitted run stays **Queued** until the worker is running.
 
+## Changing the screen
+
+The dashboard is written in TypeScript in `apps/web/src`. The compiled files are committed, so running AetherForge needs no Node. After editing the source, with Node installed:
+
+```powershell
+npm ci --prefix apps/web
+```
+
+```powershell
+npm run build --prefix apps/web
+```
+
+`index.html` and `style.css` are edited directly in `apps/api/src/aetherforge_api/dashboard`. GitHub checks that the compiled files match the source.
+
 ## Options for hosting
 
 Nothing is hosted today. The repository has two prepared profiles and one showcase image. None has been tested online, and their images have not been rebuilt since the swarm runtime was unified.

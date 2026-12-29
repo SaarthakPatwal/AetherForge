@@ -38,7 +38,9 @@ from aetherforge_api.repo_source import (
     http_fetch,
     is_test,
     keywords,
+    resolve_path,
     search,
+    window_start,
 )
 
 QUESTION_SCOPE = "repository-question"
@@ -59,7 +61,7 @@ _NUMBER = {"type": "integer"}
 class SearchTurn(ToolTurn):
     tools = (
         function_tool("search", "Search Python files for a short literal string.", text=_TEXT),
-        function_tool("read", "Read 60 lines of a file.", path=_TEXT, start_line=_NUMBER),
+        function_tool("read", "Read a function or part of a file.", path=_TEXT, start_line=_NUMBER),
         function_tool("done", "Stop once the relevant code has been read.", summary=_TEXT),
     )
 
@@ -83,7 +85,11 @@ class DiagnosisReport(ToolTurn):
         function_tool(
             "report",
             "Answer the question from the evidence.",
-            cause=_TEXT,
+            code_says={
+                **_TEXT,
+                "description": "First, the lines that decide the behaviour and what they do.",
+            },
+            cause={**_TEXT, "description": "The answer to the question, based on those lines."},
             files={**_TEXTS, "description": "Up to 3 paths that must change, most likely first."},
             suggested_change=_TEXT,
             evidence_ids=_TEXTS,
@@ -253,6 +259,20 @@ class Mapper(_Agent):
         )
 
 
+def _start_line(
+    files: dict[str, str], requested: str, turn: ToolTurn, places: dict[str, int]
+) -> int:
+    path = resolve_path(files, requested)
+    given = str(turn.arguments.get("start_line"))
+    line = int(given) if given.isdigit() else 1
+    if path is None:
+        return line
+    # Small models ask for line 1, which is only imports; go to the matching code.
+    if line <= 1:
+        line = places.get(path, 1)
+    return window_start(files, path, line) if line > 1 else 1
+
+
 class _Reading:
     """Collects the excerpts one search agent read."""
 
@@ -264,8 +284,9 @@ class _Reading:
             (item.source, 0) for item in context.evidence if ":" in item.source
         }
 
-    def read(self, path: str, start: int) -> str:
-        if path not in self.snapshot.files:
+    def read(self, requested: str, start: int) -> str:
+        path = resolve_path(self.snapshot.files, requested)
+        if path is None:
             return "No such file."
         text, first, last = self.context.call_tool(
             _READ,
@@ -289,7 +310,7 @@ class _Reading:
             detail="searched words from the question",
         )
         for path, number in places[:3]:
-            self.read(path, max(1, number - 10))
+            self.read(path, window_start(self.snapshot.files, path, number))
 
     def output(self, summary: str) -> AgentOutput:
         if not self.items:
@@ -365,13 +386,13 @@ class CodeSearcher(_Agent):
                 notes.append(f"> search {needle}\n{shown[:2500]}")
             else:
                 path = _text(turn, "path", 180)
-                start = str(turn.arguments.get("start_line"))
-                text = reading.read(path, int(start) if start.isdigit() else 1)
+                start = _start_line(self._snapshot.files, path, turn, dict(places))
+                text = reading.read(path, start)
                 notes.append(f"> read {path}\n{text}")
         # A model that only searched still leaves its best matches behind as evidence.
         if not reading.items:
             for path, number, _ in list({hit[0]: hit for hit in hits}.values())[:2]:
-                reading.read(path, max(1, number - 10))
+                reading.read(path, window_start(self._snapshot.files, path, number))
         if not reading.items:
             reading.read_best_matches()
         return reading.output("")
@@ -532,10 +553,18 @@ class Investigator(_Agent):
         earlier = _latest(context, "diagnosis")
         turn = context.ask_model(
             self._model,
-            system="You explain the cause of a problem in code and suggest a change. Use only "
-            "the evidence, and cite its IDs. " + _UNTRUSTED,
+            system="You explain what code does and why a problem happens. Use only the "
+            "evidence, and cite its IDs. Read the conditions carefully before concluding. The "
+            "question may assume something untrue: if the code already handles it, say so and "
+            "leave suggested_change empty. " + _UNTRUSTED,
             user=f"Question:\n{context.objective[:2000]}\n\n"
             + ("Teammates:\n" + "\n".join(others)[:2000] + "\n\n" if others else "")
+            + (
+                f"Your earlier answer was: {earlier.finding.summary}\nA challenger disputed it. "
+                "Check the code again and correct the answer if the objection holds.\n\n"
+                if earlier
+                else ""
+            )
             + f"Evidence:\n{_code(context)}",
             schema=DiagnosisReport,
             max_tokens=900,
@@ -551,11 +580,12 @@ class Investigator(_Agent):
             if item in visible
         )
         named = turn.arguments.get("files")
-        files = [
-            path
+        resolved = [
+            resolve_path(self._snapshot.files, path)
             for path in cast(list[Any], named if isinstance(named, list) else [])
-            if isinstance(path, str) and path in self._snapshot.files
-        ][:3]
+            if isinstance(path, str)
+        ]
+        files = list(dict.fromkeys(path for path in resolved if path))[:3]
         stated = turn.arguments.get("confidence")
         confidence: Confidence = stated if stated in ("low", "moderate", "high") else "low"
         requests: tuple[RecruitmentRequest, ...] = ()
@@ -673,6 +703,83 @@ class CitationChecker(_Agent):
                 "challenge", summary[:600], (), "low", {"verdict": "pass" if good else "concern"}
             )
         )
+
+
+class SoloTurn(ToolTurn):
+    tools = (
+        *SearchTurn.tools[:2],
+        function_tool(
+            "answer",
+            "Name the files that must change.",
+            files={**_TEXTS, "description": "Up to 3 paths, most likely first."},
+            reason=_TEXT,
+        ),
+    )
+
+
+class SoloAnswer(ToolTurn):
+    """The last turn, where only an answer is left."""
+
+    tools = SoloTurn.tools[2:]
+
+
+class SoloAgent(_Agent):
+    """One agent doing the whole job: the baseline the swarm is measured against.
+
+    It is never registered, so it cannot join a swarm. It gets the same model, the same
+    starting clues, the same way of reading code, and a similar number of model calls.
+    """
+
+    card = _card("Solo Agent", "repo.solo", ExecutionMode.MODEL, "Does everything alone.")
+
+    def __init__(self, snapshot: RepoSnapshot, model: StructuredModel, turns: int = 10) -> None:
+        super().__init__(snapshot)
+        self._model = model
+        self._turns = turns
+
+    def execute(self, context: TaskContext) -> AgentOutput:
+        reading = _Reading(context, self._snapshot)
+        files = self._snapshot.files
+        places = context.call_tool(
+            _READ, lambda: best_places(files, context.objective), detail="searched the question"
+        )
+        clues = "\n".join(f"{path} (line {number})" for path, number in places[:6])
+        notes: list[str] = []
+        for turn_number in range(self._turns):
+            left = self._turns - turn_number
+            turn = context.ask_model(
+                self._model,
+                system="You find which files must change to solve a problem in a repository. "
+                "Search, read the most relevant code, then answer. " + _UNTRUSTED,
+                user=f"Question:\n{context.objective[:2000]}\n\n"
+                f"Files that mention words from the question:\n{clues or '(none)'}\n\n"
+                f"So far:\n{chr(10).join(notes)[-9000:] or '(nothing)'}\n\nTurns left: {left}."
+                + (" Answer now." if left == 1 else ""),
+                schema=SoloAnswer if left == 1 else SoloTurn,
+                max_tokens=700,
+            )
+            if turn.tool == "answer":
+                named = turn.arguments.get("files")
+                chosen = [
+                    resolve_path(files, path)
+                    for path in cast(list[Any], named if isinstance(named, list) else [])
+                    if isinstance(path, str)
+                ]
+                answer = list(dict.fromkeys(path for path in chosen if path))[:3]
+                reason = _text(turn, "reason", 900) or "No reason given."
+                return AgentOutput(Finding("diagnosis", reason, (), "low", {"files": answer}))
+            if turn.tool == "search":
+                needle = _text(turn, "text", 80)
+                found = context.call_tool(
+                    _READ, lambda: search(files, needle), detail=f"searched {needle}"[:200]
+                )
+                shown = "\n".join(f"{p}:{n}: {line}" for p, n, line in found) or "No matches."
+                notes.append(f"> search {needle}\n{shown[:2500]}")
+            else:
+                path = _text(turn, "path", 180)
+                start = _start_line(files, path, turn, dict(places))
+                notes.append(f"> read {path}\n{reading.read(path, start)}")
+        raise ModelUnavailable("The agent never answered.")
 
 
 def question_agents(

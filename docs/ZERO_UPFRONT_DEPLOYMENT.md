@@ -28,7 +28,7 @@ Under **Settings → Secrets and variables → Actions**:
 | Secret | `GROQ_API_KEY` | Your Groq key |
 | Variable | `AETHERFORGE_MODEL_PROVIDER` | `groq` (leave unset for rule-based agents) |
 | Variable | `AETHERFORGE_MODEL_NAME` | `openai/gpt-oss-20b` |
-| Variable | `AETHERFORGE_ALLOW_SOURCE_EGRESS` | `true` only if Groq may read the bundled source and test output |
+| Variable | `AETHERFORGE_ALLOW_SOURCE_EGRESS` | `true` only if Groq may read code: the bundled source, test output, and the public repositories people ask about |
 | Variable | `AETHERFORGE_USE_ADAPTER` | `true` to use the fine-tuned router (adds a few minutes to each job) |
 
 Then run **Actions → Hosted controlled demo → Run workflow → `setup`**. It applies migrations and seeds the agents and repository. Run it again after any change that adds a migration.
@@ -65,12 +65,15 @@ Without it, run the `run-worker` operation by hand after submitting. Either way 
 
 - `/health/ready` reports ready.
 - Signing in opens the dashboard; signed-out API requests are refused.
-- A risk case and the pagination repair both reach **Needs your decision**.
+- A question about a public repository, a risk case and the pagination repair all reach **Needs your decision**.
+
+The worker job signs its GitHub downloads with the token Actions provides, so no extra secret is needed for repository questions.
 
 ## Limits
 
 - Hosted repair covers only the bundled cases. [Local projects](LOCAL_PROJECTS.md) stay on your computer.
 - There is no password reset or account management screen.
-- Free model plans allow few requests a minute, so runs can pause and retry.
+- Free model plans allow few requests a minute and a day. One repository question uses about a dozen.
+- Visitors need the shared login or an invite code. There is no public, sign-in-free view of repository questions.
 
 References: [Vercel Python runtime](https://vercel.com/docs/functions/runtimes/python), [Neon connection pooling](https://neon.com/docs/connect/connection-pooling), [GitHub manual workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), [Groq rate limits](https://console.groq.com/docs/rate-limits).

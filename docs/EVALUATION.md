@@ -1,6 +1,51 @@
 # Evaluation
 
-This page reports what was measured, how, and what it does not show. All cases are small and were written for this project.
+This page reports what was measured, how, and what it does not show. The repair and routing cases are small and were written for this project. The repository questions use real bug reports.
+
+## Repository questions: does a team beat one agent?
+
+Nine real bug reports from [SWE-bench Lite](https://www.swebench.com) (six from `psf/requests`, three from `pallets/flask`). Each method gets the issue text and the code as it was when the bug was reported, and names up to three files. It scores if a file the real fix changed is among them. Model: `llama3.1:8b`, run on 29 December 2026.
+
+| Method | Right file first | Right file in its three | Model calls per bug | Tokens per bug | Seconds per bug |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Keyword search, no AI | 2 of 9 | 5 of 9 | 0 | 0 | under 1 |
+| One agent | **5 of 9** | 6 of 9 | 6.6 | 9,301 | 13 |
+| Swarm | 4 of 9 | 6 of 9 | 17.2 | 33,363 | 71 |
+
+**With this model the swarm is not better than one agent.** It finds the right file about as often and costs about three and a half times as many tokens. Both clearly beat keyword search at naming the right file first.
+
+**How to read this**
+
+- Nine bugs from two projects is far too few to separate 4 from 5.
+- It measures finding files, not whether the explanation or the suggested change is correct.
+- The first run scored the swarm 1 first and 5 in three (one agent: 5 and 6). Two of its answers were lost by a fault in how file names were read (`sessions.py:84-163` and installed paths copied from a traceback). The table is the rerun after that fix, so these nine are no longer untouched by development.
+- A stronger model may change the result in either direction. It has not been measured.
+
+To reproduce it, put the two clones and the two data files in one folder outside the project:
+
+```powershell
+git clone --no-checkout https://github.com/psf/requests.git requests
+```
+
+```powershell
+git clone --no-checkout https://github.com/pallets/flask.git flask
+```
+
+```powershell
+Invoke-WebRequest "https://datasets-server.huggingface.co/filter?dataset=princeton-nlp%2FSWE-bench_Lite&config=default&split=test&where=%22repo%22%3D%27psf%2Frequests%27" -OutFile requests.json
+```
+
+```powershell
+Invoke-WebRequest "https://datasets-server.huggingface.co/filter?dataset=princeton-nlp%2FSWE-bench_Lite&config=default&split=test&where=%22repo%22%3D%27pallets%2Fflask%27" -OutFile flask.json
+```
+
+Then, with the model and `PYTHONPATH` set, and `$data` holding that folder's path:
+
+```powershell
+uv run python -m evaluation.measure_questions --rows $data\requests.json $data\flask.json --repos $data
+```
+
+The results are in `evaluation/question_report.json`. Nothing from the two repositories is executed.
 
 ## Repair with a local model
 
@@ -67,5 +112,5 @@ The behaviour is checked by tests: which team each case recruits, replacement af
 ## What would make this stronger
 
 - Repair cases written by other people and never used while developing, with several runs per case.
-- A comparison of the swarm with a single agent on the same budget.
+- The swarm against one agent on many more bugs, with a stronger model.
 - Routing cases labelled by people who know risk work.

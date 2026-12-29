@@ -41,6 +41,12 @@ jobs:
       - name: Configure mapped database port
         run: echo "POSTGRES_PORT=${{ job.services.postgres.ports['5432'] }}" >> "$GITHUB_ENV"
 
+      - name: Check the screen's compiled files match its TypeScript
+        run: |
+          npm ci --prefix apps/web --no-audit --no-fund
+          npm run build --prefix apps/web
+          git diff --exit-code -- apps/api/src/aetherforge_api/dashboard
+
       - name: Install uv and Python
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:

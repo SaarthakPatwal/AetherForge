@@ -1,0 +1,405 @@
+{
+  "model": "ollama/llama3.1:8b",
+  "summary": {
+    "cases": 9,
+    "keyword": {
+      "right_file_first": 2,
+      "right_file_in_top3": 5,
+      "model_calls_per_case": 0.0,
+      "tokens_per_case": 0,
+      "seconds_per_case": 0.0
+    },
+    "solo": {
+      "right_file_first": 5,
+      "right_file_in_top3": 6,
+      "model_calls_per_case": 6.6,
+      "tokens_per_case": 9301,
+      "seconds_per_case": 12.6
+    },
+    "swarm": {
+      "right_file_first": 4,
+      "right_file_in_top3": 6,
+      "model_calls_per_case": 17.2,
+      "tokens_per_case": 33363,
+      "seconds_per_case": 71.1
+    }
+  },
+  "cases": [
+    {
+      "id": "psf__requests-1963",
+      "gold": [
+        "requests/sessions.py"
+      ],
+      "keyword": {
+        "files": [
+          "requests/sessions.py",
+          "requests/packages/urllib3/response.py",
+          "requests/cookies.py"
+        ],
+        "first": true,
+        "top3": true
+      },
+      "solo": {
+        "files": [
+          "requests/sessions.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 3,
+        "tokens": 2003,
+        "seconds": 3.8,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "requests/sessions.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 17,
+        "tokens": 33974,
+        "seconds": 53.8,
+        "status": "awaiting_review",
+        "failed_agents": []
+      }
+    },
+    {
+      "id": "psf__requests-2148",
+      "gold": [
+        "requests/models.py"
+      ],
+      "keyword": {
+        "files": [
+          "requests/models.py",
+          "requests/packages/urllib3/response.py",
+          "requests/exceptions.py"
+        ],
+        "first": true,
+        "top3": true
+      },
+      "solo": {
+        "files": [
+          "requests/exceptions.py"
+        ],
+        "first": false,
+        "top3": false,
+        "calls": 10,
+        "tokens": 22983,
+        "seconds": 25.3,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "requests/models.py",
+          "requests/packages/urllib3/response.py",
+          "requests/exceptions.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 17,
+        "tokens": 36540,
+        "seconds": 76.7,
+        "status": "awaiting_review",
+        "failed_agents": []
+      }
+    },
+    {
+      "id": "psf__requests-2317",
+      "gold": [
+        "requests/sessions.py"
+      ],
+      "keyword": {
+        "files": [
+          "requests/utils.py",
+          "requests/packages/chardet/hebrewprober.py",
+          "requests/models.py"
+        ],
+        "first": false,
+        "top3": false
+      },
+      "solo": {
+        "files": [
+          "requests/sessions.py",
+          "requests/utils.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 10,
+        "tokens": 18942,
+        "seconds": 23.8,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "requests/models.py",
+          "requests/packages/chardet/hebrewprober.py"
+        ],
+        "first": false,
+        "top3": false,
+        "calls": 18,
+        "tokens": 27839,
+        "seconds": 84.3,
+        "status": "awaiting_review",
+        "failed_agents": [
+          "Investigator"
+        ]
+      }
+    },
+    {
+      "id": "psf__requests-2674",
+      "gold": [
+        "requests/adapters.py"
+      ],
+      "keyword": {
+        "files": [
+          "requests/packages/urllib3/exceptions.py",
+          "requests/utils.py",
+          "requests/models.py"
+        ],
+        "first": false,
+        "top3": false
+      },
+      "solo": {
+        "files": [
+          "requests/packages/urllib3/connectionpool.py",
+          "requests/packages/urllib3/response.py",
+          "requests/adapters.py"
+        ],
+        "first": false,
+        "top3": true,
+        "calls": 4,
+        "tokens": 3504,
+        "seconds": 6.3,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "requests/packages/urllib3/exceptions.py",
+          "requests/adapters.py",
+          "requests/utils.py"
+        ],
+        "first": false,
+        "top3": true,
+        "calls": 17,
+        "tokens": 32123,
+        "seconds": 60.5,
+        "status": "awaiting_review",
+        "failed_agents": []
+      }
+    },
+    {
+      "id": "psf__requests-3362",
+      "gold": [
+        "requests/utils.py"
+      ],
+      "keyword": {
+        "files": [
+          "requests/models.py",
+          "docs/conf.py",
+          "tests/test_requests.py"
+        ],
+        "first": false,
+        "top3": false
+      },
+      "solo": {
+        "files": [
+          "requests/models.py",
+          "requests/adapters.py",
+          "requests/api.py"
+        ],
+        "first": false,
+        "top3": false,
+        "calls": 5,
+        "tokens": 6976,
+        "seconds": 7.6,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "requests/adapters.py",
+          "tests/test_requests.py",
+          "docs/conf.py"
+        ],
+        "first": false,
+        "top3": false,
+        "calls": 17,
+        "tokens": 32566,
+        "seconds": 66.7,
+        "status": "awaiting_review",
+        "failed_agents": []
+      }
+    },
+    {
+      "id": "psf__requests-863",
+      "gold": [
+        "requests/models.py"
+      ],
+      "keyword": {
+        "files": [
+          "requests/api.py",
+          "requests/models.py",
+          "requests/__init__.py"
+        ],
+        "first": false,
+        "top3": true
+      },
+      "solo": {
+        "files": [
+          "requests/models.py",
+          "requests/api.py",
+          "requests/__init__.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 7,
+        "tokens": 12760,
+        "seconds": 18.8,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "requests/hooks.py",
+          "requests/models.py",
+          "requests/api.py"
+        ],
+        "first": false,
+        "top3": true,
+        "calls": 17,
+        "tokens": 30042,
+        "seconds": 61.3,
+        "status": "awaiting_review",
+        "failed_agents": []
+      }
+    },
+    {
+      "id": "pallets__flask-4045",
+      "gold": [
+        "src/flask/blueprints.py"
+      ],
+      "keyword": {
+        "files": [
+          "src/flask/app.py",
+          "src/flask/blueprints.py",
+          "src/flask/cli.py"
+        ],
+        "first": false,
+        "top3": true
+      },
+      "solo": {
+        "files": [
+          "src/flask/blueprints.py",
+          "src/flask/app.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 9,
+        "tokens": 7715,
+        "seconds": 9.3,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "src/flask/blueprints.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 17,
+        "tokens": 29428,
+        "seconds": 63.6,
+        "status": "awaiting_review",
+        "failed_agents": []
+      }
+    },
+    {
+      "id": "pallets__flask-4992",
+      "gold": [
+        "src/flask/config.py"
+      ],
+      "keyword": {
+        "files": [
+          "src/flask/app.py",
+          "src/flask/config.py",
+          "src/flask/json/tag.py"
+        ],
+        "first": false,
+        "top3": true
+      },
+      "solo": {
+        "files": [
+          "src/flask/config.py",
+          "src/flask/app.py",
+          "examples/tutorial/flaskr/__init__.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 8,
+        "tokens": 5016,
+        "seconds": 9.1,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "src/flask/config.py",
+          "src/flask/app.py"
+        ],
+        "first": true,
+        "top3": true,
+        "calls": 18,
+        "tokens": 38634,
+        "seconds": 81.3,
+        "status": "awaiting_review",
+        "failed_agents": []
+      }
+    },
+    {
+      "id": "pallets__flask-5063",
+      "gold": [
+        "src/flask/cli.py"
+      ],
+      "keyword": {
+        "files": [
+          "src/flask/app.py",
+          "src/flask/blueprints.py",
+          "tests/test_blueprints.py"
+        ],
+        "first": false,
+        "top3": false
+      },
+      "solo": {
+        "files": [
+          "src/flask/app.py",
+          "src/flask/blueprints.py"
+        ],
+        "first": false,
+        "top3": false,
+        "calls": 3,
+        "tokens": 3812,
+        "seconds": 9.2,
+        "status": "awaiting_review",
+        "failed_agents": []
+      },
+      "swarm": {
+        "files": [
+          "src/flask/blueprints.py",
+          "src/flask/app.py",
+          "tests/test_apps/blueprintapp/__init__.py"
+        ],
+        "first": false,
+        "top3": false,
+        "calls": 17,
+        "tokens": 39118,
+        "seconds": 91.8,
+        "status": "awaiting_review",
+        "failed_agents": []
+      }
+    }
+  ]
+}

@@ -4,11 +4,13 @@ Nothing is written to disk or executed, so a hostile archive cannot place files 
 code. Only ``github.com`` repository links are accepted.
 """
 
+import ast
 import io
 import json
 import re
 import urllib.error
 import urllib.request
+import warnings
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -54,8 +56,17 @@ def parse_repository_url(url: str) -> tuple[str, str]:
     return match.group(1), match.group(2)
 
 
-def http_fetch(url: str, accept: str, limit: int) -> bytes:
+def github_request(url: str, accept: str, token: str = "") -> urllib.request.Request:
     request = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "AetherForge"})
+    # A token only raises GitHub's request limit. It goes to the API alone, and is not
+    # carried along if GitHub redirects elsewhere.
+    if token and url.startswith("https://api.github.com/"):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    return request
+
+
+def http_fetch(url: str, accept: str, limit: int, token: str = "") -> bytes:
+    request = github_request(url, accept, token)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             body = cast(bytes, response.read(limit + 1))
@@ -153,14 +164,62 @@ def search(files: dict[str, str], text: str, *, limit: int = 25) -> list[tuple[s
 
 
 def excerpt(
-    files: dict[str, str], path: str, start: int, *, count: int = 60
+    files: dict[str, str], path: str, start: int, *, count: int = 80
 ) -> tuple[str, int, int]:
     """Numbered lines of one file, with the range actually shown."""
     lines = files[path].splitlines()
     first = min(max(1, start), max(1, len(lines)))
-    chosen = lines[first - 1 : first - 1 + count]
-    text = "\n".join(f"{number}: {line[:140]}" for number, line in enumerate(chosen, first))
-    return text[:3500], first, first + max(len(chosen) - 1, 0)
+    shown: list[str] = []
+    used = 0
+    for number, line in enumerate(lines[first - 1 : first - 1 + count], first):
+        row = f"{number}: {line[:140]}"
+        used += len(row) + 1
+        if used > 4000:
+            break
+        shown.append(row)
+    return "\n".join(shown), first, first + max(len(shown) - 1, 0)
+
+
+def window_start(files: dict[str, str], path: str, line: int) -> int:
+    """Where to start reading so a line is seen with the function that contains it."""
+    fallback = max(1, line - 10)
+    try:
+        # Parsing only builds a tree; it never runs the repository's code.
+        with warnings.catch_warnings():
+            # Someone else's escape sequences are not something to report here.
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(files[path])
+    except SyntaxError, ValueError, RecursionError, MemoryError:
+        return fallback
+    starts = [
+        min([node.lineno, *(item.lineno for item in node.decorator_list)])
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.lineno <= line <= (node.end_lineno or node.lineno)
+    ]
+    # The innermost function, unless it is so long that the line would fall outside.
+    return max(starts) if starts and line - max(starts) < 60 else fallback
+
+
+def resolve_path(files: dict[str, str], path: str) -> str | None:
+    """The repository file a model meant, however it wrote the name.
+
+    Models add line numbers ("cart.py:10-40") or copy the installed path from an error
+    message ("/usr/lib/site-packages/shop/cart.py").
+    """
+    cleaned = re.sub(r":\d+(-\d+)?$", "", path.strip().replace("\\", "/")).removeprefix("./")
+    if not cleaned:
+        return None
+    parts = cleaned.split("/")
+    # Longest ending first; a bare file name must match the whole request.
+    for index in range(max(1, len(parts) - 1)):
+        ending = "/".join(parts[index:])
+        if ending in files:
+            return ending
+        matches = [name for name in files if name.endswith(f"/{ending}")]
+        if len(matches) == 1:
+            return matches[0]
+    return None
 
 
 def is_test(path: str) -> bool:

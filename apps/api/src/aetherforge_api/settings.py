@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     ollama_url: str = Field(
         default="http://127.0.0.1:11434/v1", validation_alias="AETHERFORGE_OLLAMA_URL"
     )
+    # Ollama reads 4096 tokens by default, which silently cuts off code shown to agents.
+    ollama_context: int = Field(
+        default=8192, ge=2048, le=32768, validation_alias="AETHERFORGE_OLLAMA_CONTEXT"
+    )
     # Repository source, diffs, and test logs stay on this machine unless this is set.
     allow_source_egress: bool = Field(
         default=False, validation_alias="AETHERFORGE_ALLOW_SOURCE_EGRESS"
@@ -64,6 +68,11 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr | None = Field(default=None, repr=False)
     parallel_agents: int = Field(
         default=3, ge=1, le=6, validation_alias="AETHERFORGE_PARALLEL_AGENTS"
+    )
+    # Optional, only to raise GitHub's request limit. Use one that cannot read private
+    # repositories, such as the token GitHub Actions provides.
+    github_token: SecretStr | None = Field(
+        default=None, repr=False, validation_alias="AETHERFORGE_GITHUB_TOKEN"
     )
     # Both are needed to start the GitHub Actions worker automatically after a submission.
     worker_dispatch_token: SecretStr | None = Field(

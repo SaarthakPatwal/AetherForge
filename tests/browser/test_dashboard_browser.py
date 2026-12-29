@@ -14,6 +14,7 @@ from aetherforge_api.database import engine
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.main import app
 from aetherforge_api.public_demo import app as public_app
+from aetherforge_api.repo_source import Fetch, http_fetch
 from aetherforge_api.repository_seeding import seed_demo_repositories
 from aetherforge_api.run_store import get_active_owner_id
 from aetherforge_api.seed_agents import seed_demo_agents
@@ -24,7 +25,14 @@ from fastapi.testclient import TestClient
 from playwright.sync_api import Page, Route, expect, sync_playwright
 from sqlalchemy.orm import Session, sessionmaker
 
-from tests.support import RIGHT_FIX, WRONG_FIX, ScriptedModel, repair_answers, scripted_verifier
+from tests.support import (
+    RIGHT_FIX,
+    WRONG_FIX,
+    ScriptedModel,
+    repair_answers,
+    repository_fetch,
+    scripted_verifier,
+)
 
 pytestmark = pytest.mark.skipif(
     os.getenv("AETHERFORGE_BROWSER_TESTS") != "1", reason="opt-in Chromium tests"
@@ -85,7 +93,7 @@ def owned_session(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
             transaction.rollback()
 
 
-def work(session: Session, model: ScriptedModel | None = None) -> None:
+def work(session: Session, model: ScriptedModel | None = None, fetch: Fetch = http_fetch) -> None:
     worker = RunWorker(
         sessionmaker(
             bind=session.connection(),
@@ -95,6 +103,7 @@ def work(session: Session, model: ScriptedModel | None = None) -> None:
         model=model,
         owner_id=get_active_owner_id(session, settings.demo_owner_subject),
         verifier=scripted_verifier(lambda diff: "min(cap" in diff),
+        fetch=fetch,
     )
     assert worker.run_once()
     session.expire_all()
@@ -112,6 +121,7 @@ def test_repair_from_objective_to_decision(
     with browser_page(app, mobile=mobile) as page:
         page.goto(f"{ORIGIN}/dashboard/")
         expect(page.locator("#registry")).to_contain_text("Patch Author")
+        page.get_by_label("Repair code").check()
         page.locator("#repair-case").select_option("backoff")
         assert "cap" in page.locator("#objective").input_value()
         page.locator("#submit").click()
@@ -192,6 +202,7 @@ def test_missing_setup_and_server_errors_are_explained(owned_session: Session) -
         )
         page.goto(f"{ORIGIN}/dashboard/")
         expect(page.locator("#message")).to_contain_text("No repository is enrolled")
+        page.get_by_label("Repair code").check()
         expect(page.locator("#submit")).to_be_disabled()
         page.route(
             "**/api/v1/runs?*",
@@ -199,3 +210,24 @@ def test_missing_setup_and_server_errors_are_explained(owned_session: Session) -
         )
         page.locator("#refresh").click()
         expect(page.locator("#message")).to_contain_text("unreadable response (503)")
+
+
+@pytest.mark.parametrize("mobile", [False, True])
+def test_question_shows_the_team_and_the_answer(mobile: bool, owned_session: Session) -> None:
+    files = {"shop/cart.py": "def cart_total(items):\n    return sum(items[1:])\n"}
+    with browser_page(app, mobile=mobile) as page:
+        page.goto(f"{ORIGIN}/dashboard/")
+        page.locator("#repo-url").fill("https://github.com/someone/shop")
+        page.locator("#question").fill("Why is cart_total wrong for a list of items?")
+        page.locator("#submit").click()
+        expect(page.locator("#status")).to_have_text("Queued")
+        work(owned_session, fetch=repository_fetch(files))
+        page.locator("#refresh").click()
+        expect(page.locator("#status")).to_have_text("Needs your decision")
+        expect(page.locator("#tasks")).to_contain_text("Keyword Searcher")
+        expect(page.locator("#outcome")).to_contain_text("Code the answer relies on")
+        link = page.locator("#outcome .files a")
+        expect(link).to_have_text("shop/cart.py")
+        expect(link).to_have_attribute(
+            "href", f"https://github.com/someone/shop/blob/{'a' * 40}/shop/cart.py"
+        )

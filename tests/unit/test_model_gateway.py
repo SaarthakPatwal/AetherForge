@@ -9,7 +9,15 @@ from typing import Any
 
 import httpx2 as httpx
 import pytest
-from aetherforge_api.model_gateway import AdapterRouter, ChatModel, build_model, strict_schema
+from aetherforge_api.model_gateway import (
+    AdapterRouter,
+    ChatModel,
+    OllamaModel,
+    ToolTurn,
+    build_model,
+    function_tool,
+    strict_schema,
+)
 from aetherforge_api.settings import Settings
 from aetherforge_core.swarm.contracts import ModelUnavailable
 from openai import OpenAI
@@ -170,10 +178,14 @@ def test_bad_configuration_fails_early() -> None:
 
 
 @contextmanager
-def router_service(answer: dict[str, Any]) -> Generator[str]:
+def router_service(
+    answer: dict[str, Any], sent: list[dict[str, Any]] | None = None
+) -> Generator[str]:
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
-            self.rfile.read(int(self.headers["Content-Length"]))
+            received = self.rfile.read(int(self.headers["Content-Length"]))
+            if sent is not None:
+                sent.append(json.loads(received))
             body = json.dumps(answer).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
@@ -203,3 +215,37 @@ def test_adapter_router_validates_the_answer_and_stays_on_this_machine() -> None
     with pytest.raises(ValueError, match="this machine"):
         AdapterRouter("http://router.example.com")
     assert not AdapterRouter("http://127.0.0.1:1").is_ready()
+
+
+class Turn(ToolTurn):
+    tools = (
+        function_tool("search", "Search.", text={"type": "string", "description": "A word."}),
+        function_tool("done", "Stop.", summary={"type": "string"}),
+    )
+
+
+@contextmanager
+def ollama_service(content: str, sent: list[dict[str, Any]]) -> Generator[str]:
+    answer = {"done_reason": "stop", "message": {"content": content}, "eval_count": 4}
+    with router_service(answer, sent) as url:
+        yield f"{url}/v1"
+
+
+def test_the_local_model_is_forced_to_pick_an_offered_tool() -> None:
+    sent: list[dict[str, Any]] = []
+    with ollama_service('{"tool":"search","arguments":{"text":"cart"}}', sent) as url:
+        reply = OllamaModel(url, "m").complete(system="s", user="u", schema=Turn, max_tokens=50)
+    assert reply.value.tool == "search" and reply.output_tokens == 4
+    assert sent[0]["options"]["num_ctx"] == 8192 and sent[0]["options"]["num_predict"] == 50
+    assert len(sent[0]["format"]["anyOf"]) == 2
+    assert "A word." in sent[0]["messages"][0]["content"]
+
+    with (
+        ollama_service('{"tool":"delete","arguments":{}}', []) as url,
+        pytest.raises(ModelUnavailable),
+    ):
+        OllamaModel(url, "m").complete(system="s", user="u", schema=Turn, max_tokens=50)
+    with pytest.raises(ModelUnavailable):
+        OllamaModel("http://127.0.0.1:1/v1", "m").complete(
+            system="s", user="u", schema=Turn, max_tokens=50
+        )

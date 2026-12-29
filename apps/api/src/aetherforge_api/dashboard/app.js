@@ -1,333 +1,425 @@
-"use strict";
-const el = id => document.getElementById(id);
-const LIMITS = {max_duration_seconds: 300, max_retries: 3, max_tool_calls: 30};
+// The screen: start a run, watch the team work, and record a decision.
+import { el, fill, modeBadge, node } from "./dom.js";
+import { questionOutcome, repairOutcome, riskOutcome } from "./outcome.js";
+import { teamCards } from "./team.js";
+const LIMITS = { max_duration_seconds: 300, max_retries: 3, max_tool_calls: 30 };
 // Reading a repository takes more steps than a bundled case.
-const QUESTION_LIMITS = {max_duration_seconds: 900, max_retries: 3, max_tool_calls: 50};
-const KINDS = {question: "Question about a repository", risk: "Risk investigation, fictional data", repair: "Code repair"};
-const TITLES = {question: "Answer", risk: "Provisional insight", repair: "Patch and verification"};
+const QUESTION_LIMITS = { max_duration_seconds: 900, max_retries: 3, max_tool_calls: 50 };
+const KINDS = {
+    question: "Question about a repository",
+    risk: "Risk investigation, fictional data",
+    repair: "Code repair",
+};
+const SHORT_KINDS = { question: "Question", risk: "Risk", repair: "Repair" };
+const TITLES = {
+    question: "Answer",
+    risk: "Provisional insight",
+    repair: "Patch and verification",
+};
 const TERMINAL = new Set(["completed", "failed", "cancelled", "needs_investigation"]);
 const STATUS = {
-  queued: ["Queued", "", "Waiting for the worker to pick this up."],
-  planning: ["Planning", "warn", "The coordinator is planning and assembling a team."],
-  executing: ["Working", "warn", "The swarm is working. This page updates by itself."],
-  awaiting_review: ["Needs your decision", "warn", "The swarm has finished. Check the result below, then record your decision."],
-  completed: ["Approved", "good", "You approved this result. Nothing was merged or deployed."],
-  failed: ["Closed without approval", "bad", "This result was rejected or the run could not continue."],
-  cancelled: ["Cancelled", "", "This run was cancelled."],
-  needs_investigation: ["Needs investigation", "bad", "The swarm could not finish this alone, or you asked for more work."],
+    queued: ["Queued", "", "Waiting for the worker to pick this up."],
+    planning: ["Planning", "warn", "The coordinator is planning and assembling a team."],
+    executing: ["Working", "warn", "The swarm is working. This page updates by itself."],
+    awaiting_review: ["Needs your decision", "warn", "The swarm has finished. Check the result below, then record your decision."],
+    completed: ["Approved", "good", "You approved this result. Nothing was merged or deployed."],
+    failed: ["Closed without approval", "bad", "This result was rejected or the run could not continue."],
+    cancelled: ["Cancelled", "", "This run was cancelled."],
+    needs_investigation: ["Needs investigation", "bad", "The swarm could not finish this alone, or you asked for more work."],
 };
-const MODES = {model: "AI model", rules: "Rules", tool: "Tool"};
-const TASK = {completed: ["Done", "good"], failed: ["Failed", "bad"], running: ["Working", "warn"], assigned: ["Assigned", ""], ready: ["Waiting", ""], pending: ["Waiting", ""], blocked: ["Blocked", "bad"], cancelled: ["Cancelled", ""]};
-let selected = null, generation = 0, live = null, mutating = false, polling = false;
-let repairCases = [], riskCases = [];
-const agents = new Map();
-
-// All text from the API goes through textContent, so stored text is never run as HTML.
-function node(tag, text = "", className = "") {
-  const item = document.createElement(tag);
-  if (text !== "") item.textContent = text;
-  if (className) item.className = className;
-  return item;
-}
-function fill(id, items, emptyText) {
-  el(id).replaceChildren(...(items.length || !emptyText ? items : [node("p", emptyText, "muted")]));
-}
-const message = text => { el("message").textContent = text; };
-const guard = work => work().catch(error => message(error.message));
-
-async function api(path, options = {}) {
-  const response = await fetch("/api/v1" + path, {signal: AbortSignal.timeout(15000), headers: {"Content-Type": "application/json"}, ...options});
-  let data;
-  try { data = await response.json(); }
-  catch { throw new Error("The server returned an unreadable response (" + response.status + "). Try again."); }
-  if (!response.ok) throw new Error(data.message || "The request failed (" + response.status + ").");
-  return data;
-}
-const post = (path, body) => api(path, {method: "POST", ...(body ? {body: JSON.stringify(body)} : {})});
-
-function selectRun(id) {
-  if (live) live.close();
-  live = null; selected = id; generation++;
-  el("comment").value = "";
-  // Nothing is preselected, so a decision is always a deliberate choice.
-  for (const choice of el("review").elements.decision) choice.checked = false;
-  el("empty").hidden = id !== null;
-  el("run").hidden = id === null;
-  if (id === null) return;
-  el("title").textContent = "Loading…";
-  for (const part of ["kind", "status", "usage", "next-step", "tasks", "outcome", "findings", "evidence", "calls", "events", "saved-review"]) el(part).replaceChildren();
-  el("cancel").disabled = el("decide").disabled = true;
-  if (typeof EventSource === "undefined") return;
-  live = new EventSource("/api/v1/runs/" + encodeURIComponent(id) + "/stream");
-  live.addEventListener("run-event", () => { if (selected === id && !mutating) refreshSoon(); });
-}
+const CAPABILITY_GROUPS = {
+    repo: "Questions about a repository",
+    python: "Code repair",
+    risk: "Risk investigation",
+};
+let selected = null;
+let generation = 0;
+let live = null;
+let mutating = false;
+let polling = false;
 let pending = null;
+let shown = "";
+let repairCases = [];
+let riskCases = [];
+const agents = new Map();
+const field = (id) => el(id);
+const button = (id) => el(id);
+const message = (text) => {
+    el("message").textContent = text;
+};
+const guard = (work) => work().catch((error) => message(error.message));
+async function api(path, options = {}) {
+    const response = await fetch("/api/v1" + path, {
+        signal: AbortSignal.timeout(15000),
+        headers: { "Content-Type": "application/json" },
+        ...options,
+    });
+    let data;
+    try {
+        data = await response.json();
+    }
+    catch {
+        throw new Error("The server returned an unreadable response (" + response.status + "). Try again.");
+    }
+    if (!response.ok) {
+        throw new Error(data.message ?? "The request failed (" + response.status + ").");
+    }
+    return data;
+}
+const post = (path, body) => api(path, { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) });
+function selectRun(id) {
+    live?.close();
+    live = null;
+    selected = id;
+    generation++;
+    shown = "";
+    field("comment").value = "";
+    // Nothing is preselected, so a decision is always a deliberate choice.
+    for (const choice of el("review").querySelectorAll("input[name=decision]")) {
+        choice.checked = false;
+    }
+    el("empty").hidden = id !== null;
+    el("run").hidden = id === null;
+    if (id === null)
+        return;
+    el("title").textContent = "Loading…";
+    for (const part of ["kind", "status", "usage", "next-step", "tasks", "outcome", "findings", "evidence", "calls", "events", "saved-review"]) {
+        el(part).replaceChildren();
+    }
+    el("result").hidden = el("decision-panel").hidden = true;
+    button("cancel").disabled = button("decide").disabled = true;
+    if (typeof EventSource === "undefined")
+        return;
+    live = new EventSource("/api/v1/runs/" + encodeURIComponent(id) + "/stream");
+    live.addEventListener("run-event", () => {
+        if (selected === id && !mutating)
+            refreshSoon();
+    });
+}
 function refreshSoon() {
-  // A burst of events needs one refresh, not one per event.
-  if (pending === null) pending = setTimeout(() => { pending = null; guard(details); }, 250);
+    // A burst of events needs one refresh, not one per event.
+    if (pending === null) {
+        pending = window.setTimeout(() => {
+            pending = null;
+            void guard(details);
+        }, 250);
+    }
 }
-
 async function runs() {
-  const records = await api("/runs?limit=30");
-  fill("runs", records.map(run => {
-    const button = node("button", run.objective);
-    button.type = "button";
-    button.setAttribute("aria-current", String(run.id === selected));
-    button.append(node("span", ({question: "Question", risk: "Risk"}[run.workflow] || "Repair") + " · " + (STATUS[run.status] || [run.status])[0]));
-    button.onclick = () => { selectRun(run.id); guard(async () => { await details(); await runs(); }); };
-    return button;
-  }), "No runs yet.");
+    const records = await api("/runs?limit=30");
+    const items = records.map(run => {
+        const [label, tone] = STATUS[run.status] ?? [run.status, ""];
+        const item = node("button", "", "run-item");
+        item.type = "button";
+        item.setAttribute("aria-current", String(run.id === selected));
+        const meta = node("span", "", "meta");
+        meta.append(node("span", "", "dot " + tone), SHORT_KINDS[run.workflow] + " · " + label);
+        item.append(node("span", run.objective, "objective"), meta);
+        item.onclick = () => {
+            selectRun(run.id);
+            void guard(async () => {
+                await details();
+                await runs();
+            });
+        };
+        return item;
+    });
+    fill("runs", items, "No runs yet.");
 }
-
-function modeBadge(mode) { return node("span", MODES[mode] || mode, "mode " + mode); }
-
-function taskItems(tasks) {
-  const started = task => task.assignments[0]?.assigned_at || "9";
-  return [...tasks].sort((a, b) => started(a).localeCompare(started(b))).map(task => {
-    const item = node("li"), [label, tone] = TASK[task.status] || [task.status, ""];
-    const body = node("div");
-    body.append(node("strong", task.title));
-    for (const assignment of task.assignments) {
-      const agent = agents.get(assignment.agent_id), line = node("p");
-      line.append(node("span", (agent?.name || "Retired agent") + " "));
-      if (agent) line.append(modeBadge(agent.execution_mode));
-      if (assignment.status === "failed") line.append(node("span", " failed and was replaced or stopped", "bad"));
-      body.append(line);
-      if (assignment.selection_reason) body.append(node("p", "Why: " + assignment.selection_reason, "muted"));
+function findingItems(findings) {
+    return findings.map(finding => {
+        const item = node("div", "", "item");
+        const head = node("div");
+        head.append(node("strong", finding.agent_name + " "), modeBadge(finding.execution_mode), node("span", " " + finding.confidence + " confidence", "muted"));
+        item.append(head, node("p", finding.summary), node("p", "Cites: " + (finding.citations.join(", ") || "nothing"), "cites"));
+        return item;
+    });
+}
+function evidenceItems(evidence) {
+    return evidence.map(record => {
+        const item = node("div", "", "item");
+        item.append(node("strong", record.citation_id ?? record.kind), node("p", record.summary), node("p", record.source_ref, "cites"));
+        return item;
+    });
+}
+function callRows(calls) {
+    return calls.map(call => {
+        const row = node("tr");
+        const took = call.duration_ms < 1000 ? call.duration_ms + " ms" : (call.duration_ms / 1000).toFixed(1) + " s";
+        row.append(node("td", call.agent_name), node("td", (call.kind === "model" ? "Model: " : "Tool: ") + call.name), node("td", (call.succeeded ? "OK" : "Failed") + (call.detail ? ", " + call.detail : ""), call.succeeded ? "" : "bad"), node("td", took), node("td", call.kind === "model" ? call.input_tokens + " / " + call.output_tokens : "–"));
+        return row;
+    });
+}
+async function allEvents(path) {
+    const events = await api(path + "/events?limit=100");
+    while (events.length && events.length % 100 === 0) {
+        const last = events[events.length - 1].sequence;
+        const page = await api(path + "/events?limit=100&after_sequence=" + last);
+        if (!page.length)
+            break;
+        events.push(...page);
     }
-    item.append(node("span", label, "status " + tone), body);
-    return item;
-  });
+    return events;
 }
-
-function diffBlock(text) {
-  const block = node("pre");
-  for (const line of text.split("\n")) {
-    const kind = /^(\+\+\+|---)/.test(line) ? "" : line[0] === "+" ? "add" : line[0] === "-" ? "del" : "";
-    block.append(node("span", line + "\n", kind));
-  }
-  return block;
-}
-
-function listBlock(title, values) {
-  if (!values || !values.length) return [];
-  const list = node("ul");
-  list.append(...values.map(value => node("li", value)));
-  return [node("h3", title), list];
-}
-
-function repairOutcome(run, patches, tests, reviews, findings) {
-  const output = [];
-  const latest = patches.at(-1);
-  if (latest) {
-    const author = findings.filter(item => item.kind === "patch").at(-1);
-    if (author) {
-      const line = node("p", "Patch by " + author.agent_name + " ");
-      line.append(modeBadge(author.execution_mode));
-      if (author.execution_mode !== "model") line.append(" This patch was not written by an AI model.");
-      output.push(line);
-    }
-    output.push(node("p", latest.summary));
-    output.push(node("h3", patches.length > 1 ? "Latest proposed patch (attempt " + patches.length + ")" : "Proposed patch"), diffBlock(latest.diff));
-  }
-  const pair = node("div", "", "pair");
-  for (const test of tests.slice(-2)) {
-    const box = node("div"), passed = test.exit_code === 0;
-    box.append(node("h3", (test.phase === "baseline" ? "Before the patch: " : "After the patch: ") + (passed ? "checks pass" : "checks fail"), passed ? "good" : "bad"));
-    box.append(node("pre", test.output));
-    pair.append(box);
-  }
-  if (pair.childElementCount) output.push(pair);
-  for (const review of reviews.slice(-1)) {
-    output.push(node("h3", "Advisory review: " + (review.verdict === "pass" ? "no objection" : "concern raised")));
-    output.push(node("p", review.summary), node("p", review.reviewer_model + ". This review does not count as approval.", "cites"));
-  }
-  if (run.report) output.push(...listBlock("Problems along the way", run.report.issues));
-  return output;
-}
-
-function riskOutcome(report) {
-  if (!report) return [];
-  const output = [];
-  if (report.insight) output.push(node("p", report.insight));
-  if (report.confidence) output.push(node("p", "Severity: " + report.severity + " · Confidence: " + report.confidence, "status"));
-  output.push(...listBlock("Why this confidence", report.confidence_reasons));
-  output.push(...listBlock("Contradictions", (report.contradictions || []).map(item => item.statements.join(" But: ") + " (" + item.evidence_ids.join(", ") + ")")));
-  output.push(...listBlock("Claims the challenger disputes", report.unsupported_claims));
-  output.push(...listBlock("Open questions", report.open_questions));
-  output.push(...listBlock("Problems along the way", report.issues));
-  if (report.cited_evidence?.length) output.push(node("p", "Cites: " + report.cited_evidence.join(", "), "cites"));
-  return output;
-}
-function questionOutcome(report, evidence) {
-  if (!report) return [];
-  const output = [];
-  if (report.repository) output.push(node("p", report.repository + " at " + report.commit.slice(0, 8), "cites"));
-  if (report.cause) output.push(node("p", report.cause));
-  if (report.confidence) output.push(node("p", "Confidence: " + report.confidence, "status"));
-  output.push(...listBlock("Why this confidence", report.confidence_reasons));
-  output.push(...listBlock("Files to change", report.files));
-  if (report.suggested_change) output.push(node("h3", "Suggested change (not run or tested)"), node("pre", report.suggested_change));
-  if (report.challenge) output.push(node("h3", "Challenger: " + (report.verdict === "pass" ? "no objection" : "concern")), node("p", report.challenge));
-  for (const record of evidence.filter(item => (report.cited_evidence || []).includes(item.citation_id))) {
-    output.push(node("h3", record.source_ref), node("pre", String(record.details?.text || record.summary)));
-  }
-  output.push(...listBlock("Problems along the way", report.issues));
-  return output;
-}
-
 async function details() {
-  if (!selected) return;
-  const ticket = ++generation, path = "/runs/" + selected;
-  const names = ["", "/tasks", "/events?limit=100", "/evidence", "/patch-proposals", "/tests", "/automated-reviews", "/findings", "/calls"];
-  const [run, tasks, firstEvents, evidence, patches, tests, reviews, findings, calls] = await Promise.all(names.map(name => api(path + name)));
-  const events = [...firstEvents];
-  while (events.length && events.length % 100 === 0) {
-    const page = await api(path + "/events?limit=100&after_sequence=" + events.at(-1).sequence);
-    if (!page.length) break;
-    events.push(...page);
-  }
-  const decided = events.some(event => event.event_type.startsWith("review."));
-  const review = decided ? await api(path + "/review") : null;
-  if (ticket !== generation) return;
-
-  const [label, tone, next] = STATUS[run.status] || [run.status, "", ""];
-  const tokens = calls.reduce((sum, call) => sum + call.input_tokens + call.output_tokens, 0);
-  el("kind").textContent = KINDS[run.workflow] + (run.parent_run_id ? " · follow-up run" : "");
-  el("title").textContent = run.objective;
-  el("status").textContent = label; el("status").className = "status " + tone;
-  el("usage").textContent = calls.length + " of " + run.max_tool_calls + " calls used" + (tokens ? " · " + tokens + " tokens" : "");
-  el("next-step").textContent = next;
-  el("cancel").hidden = TERMINAL.has(run.status);
-  el("cancel").disabled = mutating;
-  fill("tasks", taskItems(tasks), "No tasks yet.");
-  const outcome = run.workflow === "question" ? questionOutcome(run.report, evidence)
-    : run.workflow === "risk" ? riskOutcome(run.report) : repairOutcome(run, patches, tests, reviews, findings);
-  el("result-title").textContent = TITLES[run.workflow];
-  fill("outcome", outcome, "Nothing to show yet.");
-  fill("findings", findings.map(finding => {
-    const item = node("div", "", "item"), head = node("div");
-    head.append(node("strong", finding.agent_name + " "), modeBadge(finding.execution_mode), node("span", " " + finding.confidence + " confidence", "muted"));
-    item.append(head, node("p", finding.summary), node("p", "Cites: " + (finding.citations.join(", ") || "nothing"), "cites"));
-    return item;
-  }), "No findings yet.");
-  fill("evidence", evidence.map(record => {
-    const item = node("div", "", "item");
-    item.append(node("strong", record.citation_id || record.kind), node("p", record.summary), node("p", record.source_ref, "cites"));
-    return item;
-  }), "No evidence yet.");
-  fill("calls", calls.map(call => {
-    const row = node("tr");
-    row.append(node("td", call.agent_name), node("td", (call.kind === "model" ? "Model: " : "Tool: ") + call.name), node("td", (call.succeeded ? "OK" : "Failed") + (call.detail ? ", " + call.detail : ""), call.succeeded ? "" : "bad"),
-      node("td", call.duration_ms < 1000 ? call.duration_ms + " ms" : (call.duration_ms / 1000).toFixed(1) + " s"), node("td", call.kind === "model" ? call.input_tokens + " / " + call.output_tokens : "–"));
-    return row;
-  }));
-  const trail = events.filter(event => event.event_type !== "task.dependency_added");
-  el("event-count").textContent = trail.length;
-  fill("events", trail.map(event => node("li", event.summary)));
-  el("review").hidden = run.status !== "awaiting_review";
-  el("decide").disabled = mutating;
-  el("saved-review").textContent = review ? "You chose to " + ({approve: "approve", reject: "reject", investigate: "investigate further"})[review.decision] + ": " + review.comment : "";
-  el("follow-up").hidden = review?.decision !== "investigate";
-  el("decision-panel").hidden = run.status !== "awaiting_review" && !review;
-  if (TERMINAL.has(run.status) && live) { live.close(); live = null; }
+    if (!selected)
+        return;
+    const ticket = ++generation;
+    const path = "/runs/" + selected;
+    const [run, tasks, events, evidence, patches, tests, reviews, findings, calls] = await Promise.all([
+        api(path),
+        api(path + "/tasks"),
+        allEvents(path),
+        api(path + "/evidence"),
+        api(path + "/patch-proposals"),
+        api(path + "/tests"),
+        api(path + "/automated-reviews"),
+        api(path + "/findings"),
+        api(path + "/calls"),
+    ]);
+    const decided = events.some(event => event.event_type.startsWith("review."));
+    const review = decided ? await api(path + "/review") : null;
+    if (ticket !== generation)
+        return;
+    button("cancel").disabled = button("decide").disabled = mutating;
+    // Redrawing an unchanged run would lose the reader's place in long code.
+    const state = JSON.stringify([run, tasks, events.length, calls.length, findings.length, review]);
+    if (state === shown)
+        return;
+    shown = state;
+    const [label, tone, next] = STATUS[run.status] ?? [run.status, "", ""];
+    const tokens = calls.reduce((sum, call) => sum + call.input_tokens + call.output_tokens, 0);
+    el("kind").textContent = KINDS[run.workflow] + (run.parent_run_id ? " · follow-up run" : "");
+    el("title").textContent = run.objective;
+    el("status").textContent = label;
+    el("status").className = "pill " + tone;
+    el("usage").textContent = calls.length + " of " + run.max_tool_calls + " calls used" + (tokens ? " · " + tokens + " tokens" : "");
+    const meter = el("usage-bar");
+    meter.max = run.max_tool_calls;
+    meter.value = calls.length;
+    el("next-step").textContent = next;
+    button("cancel").hidden = TERMINAL.has(run.status);
+    fill("tasks", teamCards(tasks, findings, agents), "No tasks yet.");
+    const outcome = run.workflow === "question" ? questionOutcome(run.report, evidence)
+        : run.workflow === "risk" ? riskOutcome(run.report)
+            : repairOutcome(run.report, patches, tests, reviews, findings);
+    el("result-title").textContent = TITLES[run.workflow];
+    fill("outcome", outcome);
+    el("result").hidden = !outcome.length;
+    fill("findings", findingItems(findings), "No findings yet.");
+    fill("evidence", evidenceItems(evidence), "No evidence yet.");
+    fill("calls", callRows(calls));
+    const trail = events.filter(event => event.event_type !== "task.dependency_added");
+    el("event-count").textContent = String(trail.length);
+    fill("events", trail.map(event => node("li", event.summary)));
+    el("review").hidden = run.status !== "awaiting_review";
+    const verbs = { approve: "approve", reject: "reject", investigate: "investigate further" };
+    el("saved-review").textContent = review ? "You chose to " + verbs[review.decision] + ": " + review.comment : "";
+    button("follow-up").hidden = review?.decision !== "investigate";
+    el("decision-panel").hidden = run.status !== "awaiting_review" && !review;
+    if (TERMINAL.has(run.status) && live) {
+        live.close();
+        live = null;
+    }
 }
-
 async function change(work, done) {
-  if (!selected || mutating) return;
-  mutating = true;
-  el("cancel").disabled = el("decide").disabled = el("follow-up").disabled = true;
-  try { await work(); message(done); }
-  catch (error) { message(error.message); }
-  finally { mutating = false; el("follow-up").disabled = false; await guard(async () => { await details(); await runs(); }); }
+    if (!selected || mutating)
+        return;
+    mutating = true;
+    button("cancel").disabled = button("decide").disabled = button("follow-up").disabled = true;
+    try {
+        await work();
+        message(done);
+    }
+    catch (error) {
+        message(error.message);
+    }
+    finally {
+        mutating = false;
+        button("follow-up").disabled = false;
+        await guard(async () => {
+            await details();
+            await runs();
+        });
+    }
 }
-
-const workflow = () => el("create").elements.workflow.value;
+const chosen = (form, name) => el(form).querySelector(`input[name=${name}]:checked`)?.value ?? "";
+const workflow = () => chosen("create", "workflow");
 function syncForm() {
-  const kind = workflow(), risk = kind === "risk", question = kind === "question";
-  el("question-fields").hidden = !question;
-  el("repair-fields").hidden = kind !== "repair"; el("risk-fields").hidden = !risk;
-  el("repo-url").required = el("question").required = question;
-  el("objective").required = kind === "repair";
-  const limits = question ? QUESTION_LIMITS : LIMITS;
-  el("limits").textContent = "Limits: " + limits.max_duration_seconds / 60 + " minutes, " + limits.max_retries + " retries, " + limits.max_tool_calls + " tool and model calls.";
-  el("risk-signal").textContent = riskCases.find(item => item.id === el("risk-case").value)?.signal || "";
-  el("submit").disabled = !question && (risk ? !riskCases.length : !el("repository").options.length);
+    const kind = workflow();
+    const risk = kind === "risk";
+    const question = kind === "question";
+    el("question-fields").hidden = !question;
+    el("repair-fields").hidden = kind !== "repair";
+    el("risk-fields").hidden = !risk;
+    field("repo-url").required = field("question").required = question;
+    field("objective").required = kind === "repair";
+    const limits = question ? QUESTION_LIMITS : LIMITS;
+    el("limits").textContent = "Limits: " + limits.max_duration_seconds / 60 + " minutes, " + limits.max_retries + " retries, " + limits.max_tool_calls + " tool and model calls.";
+    el("risk-signal").textContent = riskCases.find(item => item.id === field("risk-case").value)?.signal ?? "";
+    button("submit").disabled = !question && (risk ? !riskCases.length : !el("repository").options.length);
 }
-el("create").onchange = event => {
-  if (event.target.id === "repair-case") {
-    const chosen = repairCases.find(item => item.id === event.target.value);
-    if (chosen) el("objective").value = chosen.objective;
-  }
-  syncForm();
-};
-el("create").onsubmit = async event => {
-  event.preventDefault(); el("submit").disabled = true;
-  await guard(async () => {
-    const run = workflow() === "question"
-      ? await post("/runs/question", {repository_url: el("repo-url").value, question: el("question").value, limits: QUESTION_LIMITS})
-      : workflow() === "risk"
-      ? await post("/runs/risk", {case_id: el("risk-case").value, limits: LIMITS, ...(el("simulate").value ? {simulate_failure: el("simulate").value} : {})})
-      : await post("/runs", {repository_id: el("repository").value, objective: el("objective").value, limits: LIMITS, ...(el("repair-case").value ? {case_id: el("repair-case").value} : {})});
-    selectRun(run.id); message(""); await details(); await runs();
-  });
-  syncForm();
-};
-el("review").onsubmit = event => {
-  event.preventDefault();
-  change(() => post("/runs/" + selected + "/review", {decision: el("review").elements.decision.value, comment: el("comment").value}), "Decision recorded.");
-};
-el("cancel").onclick = () => { if (confirm("Cancel this run?")) change(() => post("/runs/" + selected + "/cancel"), "Run cancelled."); };
-el("follow-up").onclick = () => change(async () => { const run = await post("/runs/" + selected + "/follow-up"); selectRun(run.id); }, "Follow-up swarm queued.");
-el("back").onclick = () => { selectRun(null); guard(runs); };
-el("refresh").onclick = () => guard(async () => { await runs(); await details(); showRuntime(await api("/runtime")); });
-
+function submission() {
+    const kind = workflow();
+    if (kind === "question") {
+        return post("/runs/question", {
+            repository_url: field("repo-url").value,
+            question: field("question").value,
+            limits: QUESTION_LIMITS,
+        });
+    }
+    if (kind === "risk") {
+        const failure = field("simulate").value;
+        return post("/runs/risk", {
+            case_id: field("risk-case").value,
+            limits: LIMITS,
+            ...(failure ? { simulate_failure: failure } : {}),
+        });
+    }
+    const approved = field("repair-case").value;
+    return post("/runs", {
+        repository_id: field("repository").value,
+        objective: field("objective").value,
+        limits: LIMITS,
+        ...(approved ? { case_id: approved } : {}),
+    });
+}
 function options(id, items, first) {
-  el(id).replaceChildren(...[...(first ? [["", first]] : []), ...items].map(([value, text]) => { const option = node("option", text); option.value = value; return option; }));
+    const all = first ? [["", first], ...items] : items;
+    el(id).replaceChildren(...all.map(([value, text]) => {
+        const option = node("option", text);
+        option.value = value;
+        return option;
+    }));
 }
 function showRuntime(runtime) {
-  const model = runtime.model_provider === "none" ? "no AI model, rule-based agents only" : runtime.model_provider + " " + runtime.model_name + (runtime.model_is_local ? " (on this computer)" : runtime.source_may_leave_machine ? " (hosted, may receive source)" : " (hosted, never sees source)");
-  const router = runtime.router_ready ? "fine-tuned adapter" : runtime.router_configured ? "keyword rules (adapter offline)" : "keyword rules";
-  el("runtime").textContent = "Model: " + model + " · Risk routing: " + router;
+    const where = runtime.model_is_local ? " (on this computer)" : runtime.source_may_leave_machine ? " (hosted, may receive source)" : " (hosted, never sees source)";
+    const model = runtime.model_provider === "none" ? "no AI model, rule-based agents only" : runtime.model_provider + " " + runtime.model_name + where;
+    const router = runtime.router_ready ? "fine-tuned adapter" : runtime.router_configured ? "keyword rules (adapter offline)" : "keyword rules";
+    el("runtime").textContent = "Model: " + model + " · Risk routing: " + router;
 }
-
+function showRegistry(cards) {
+    const group = (card) => CAPABILITY_GROUPS[card.capabilities[0]?.split(".")[0] ?? ""] ?? "Other";
+    const order = Object.values(CAPABILITY_GROUPS);
+    const sorted = [...cards].sort((a, b) => order.indexOf(group(a)) - order.indexOf(group(b)) || (a.capabilities[0] ?? "").localeCompare(b.capabilities[0] ?? ""));
+    const rows = [];
+    let heading = "";
+    for (const card of sorted) {
+        if (group(card) !== heading) {
+            heading = group(card);
+            const title = node("tr", "", "group");
+            const cell = node("th", heading);
+            cell.colSpan = 4;
+            title.append(cell);
+            rows.push(title);
+        }
+        const row = node("tr");
+        const mode = node("td");
+        mode.append(modeBadge(card.execution_mode));
+        row.append(node("td", card.name), mode, node("td", card.capabilities.join(", ")), node("td", card.description));
+        rows.push(row);
+    }
+    fill("registry", rows);
+}
 async function authenticate(path) {
-  if (!el("credentials").reportValidity()) return;
-  const body = {username: el("username").value, password: el("password").value};
-  if (path === "signup") body.invite_code = el("invite").value;
-  await guard(async () => { await post("/auth/" + path, body); location.reload(); });
+    if (!el("credentials").reportValidity())
+        return;
+    const body = { username: field("username").value, password: field("password").value };
+    if (path === "signup")
+        body.invite_code = field("invite").value;
+    await guard(async () => {
+        await post("/auth/" + path, body);
+        location.reload();
+    });
 }
-el("credentials").onsubmit = event => { event.preventDefault(); authenticate("login"); };
-el("signup").onclick = () => authenticate("signup");
-el("logout").onclick = () => guard(async () => { await post("/auth/logout"); location.reload(); });
-
+el("create").onchange = event => {
+    const target = event.target;
+    if (target.id === "repair-case") {
+        const picked = repairCases.find(item => item.id === target.value);
+        if (picked)
+            field("objective").value = picked.objective;
+    }
+    syncForm();
+};
+el("create").onsubmit = event => {
+    event.preventDefault();
+    button("submit").disabled = true;
+    void guard(async () => {
+        const run = await submission();
+        selectRun(run.id);
+        message("");
+        await details();
+        await runs();
+    }).finally(syncForm);
+};
+el("review").onsubmit = event => {
+    event.preventDefault();
+    void change(() => post("/runs/" + selected + "/review", { decision: chosen("review", "decision"), comment: field("comment").value }), "Decision recorded.");
+};
+el("cancel").onclick = () => {
+    if (confirm("Cancel this run?"))
+        void change(() => post("/runs/" + selected + "/cancel"), "Run cancelled.");
+};
+el("follow-up").onclick = () => void change(async () => {
+    const run = await post("/runs/" + selected + "/follow-up");
+    selectRun(run.id);
+}, "Follow-up swarm queued.");
+el("back").onclick = () => {
+    selectRun(null);
+    void guard(runs);
+};
+el("refresh").onclick = () => void guard(async () => {
+    await runs();
+    await details();
+    showRuntime(await api("/runtime"));
+});
+el("credentials").onsubmit = event => {
+    event.preventDefault();
+    void authenticate("login");
+};
+el("signup").onclick = () => void authenticate("signup");
+el("logout").onclick = () => void guard(async () => {
+    await post("/auth/logout");
+    location.reload();
+});
 async function start() {
-  const identity = await api("/auth/me");
-  const signedOut = identity.mode === "accounts" && !identity.username;
-  el("sign-in").hidden = !signedOut;
-  el("workspace").hidden = signedOut;
-  el("account").hidden = !identity.username;
-  el("who").textContent = identity.username || "";
-  if (signedOut) { el("runtime").textContent = ""; return; }
-  const [repositories, runtime, cards, repair, risk] = await Promise.all(["/repositories", "/runtime", "/agents", "/repair-cases", "/risk-cases"].map(path => api(path)));
-  repairCases = repair; riskCases = risk;
-  for (const card of cards) agents.set(card.id, card);
-  showRuntime(runtime);
-  options("repository", repositories.map(item => [item.id, item.display_name]));
-  options("repair-case", repair.map(item => [item.id, item.title + (item.is_local_project ? " (your project)" : "")]), "Match from my objective");
-  options("risk-case", risk.map(item => [item.id, item.title]));
-  fill("registry", [...cards].sort((a, b) => a.capabilities[0].localeCompare(b.capabilities[0])).map(card => {
-    const row = node("tr"), mode = node("td");
-    mode.append(modeBadge(card.execution_mode));
-    row.append(node("td", card.name), mode, node("td", card.capabilities.join(", ")), node("td", card.description));
-    return row;
-  }));
-  syncForm();
-  if (!repositories.length) message("No repository is enrolled. Run the seed command from the README first.");
-  await runs();
+    const identity = await api("/auth/me");
+    const signedOut = identity.mode === "accounts" && !identity.username;
+    el("sign-in").hidden = !signedOut;
+    el("workspace").hidden = signedOut;
+    el("account").hidden = !identity.username;
+    el("who").textContent = identity.username ?? "";
+    if (signedOut) {
+        el("runtime").textContent = "";
+        return;
+    }
+    const [repositories, runtime, cards, repair, risk] = await Promise.all([
+        api("/repositories"),
+        api("/runtime"),
+        api("/agents"),
+        api("/repair-cases"),
+        api("/risk-cases"),
+    ]);
+    repairCases = repair;
+    riskCases = risk;
+    for (const card of cards)
+        agents.set(card.id, card);
+    showRuntime(runtime);
+    options("repository", repositories.map(item => [item.id, item.display_name]));
+    options("repair-case", repair.map(item => [item.id, item.title + (item.is_local_project ? " (your project)" : "")]), "Match from my objective");
+    options("risk-case", risk.map(item => [item.id, item.title]));
+    showRegistry(cards);
+    syncForm();
+    if (!repositories.length)
+        message("No repository is enrolled. Run the seed command from the README first.");
+    await runs();
 }
-guard(start);
-setInterval(async () => {
-  if (polling || document.hidden || mutating || !selected || !live) return;
-  polling = true; await guard(details); polling = false;
+void guard(start);
+window.setInterval(() => {
+    if (polling || document.hidden || mutating || !selected || !live)
+        return;
+    polling = true;
+    void guard(details).finally(() => {
+        polling = false;
+    });
 }, 5000);
