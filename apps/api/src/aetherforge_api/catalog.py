@@ -10,6 +10,7 @@ from aetherforge_core.risk.catalog import RiskCase, load_cases
 from aetherforge_core.swarm.contracts import ModelReply
 from pydantic import BaseModel
 
+from aetherforge_api.question_agents import published_question_cards
 from aetherforge_api.repair_agents import RepairWorkspace, local_verifier, repair_agents
 from aetherforge_api.repository_inspection import RepositorySnapshot
 from aetherforge_api.settings import settings
@@ -59,4 +60,4 @@ def published_cards() -> tuple[AgentCard, ...]:
         *repair_agents(workspace, _Unbound()),
         *risk_agents(bundled_risk_cases()[0], _Unbound()),
     )
-    return tuple(agent.card for agent in agents)
+    return (*(agent.card for agent in agents), *published_question_cards())

@@ -32,10 +32,15 @@
           <form id="create">
             <fieldset class="switch">
               <legend>Workflow</legend>
-              <label><input type="radio" name="workflow" value="repair" checked> Repair code</label>
+              <label><input type="radio" name="workflow" value="question" checked> Ask about a GitHub repo</label>
+              <label><input type="radio" name="workflow" value="repair"> Repair code</label>
               <label><input type="radio" name="workflow" value="risk"> Investigate risk</label>
             </fieldset>
-            <div id="repair-fields">
+            <div id="question-fields">
+              <label>Public Python repository<input id="repo-url" type="url" maxlength="200" placeholder="https://github.com/owner/name"></label>
+              <label>Your question or problem<textarea id="question" minlength="10" maxlength="4000" rows="4" placeholder="Why does login fail with an empty password?"></textarea></label>
+            </div>
+            <div id="repair-fields" hidden>
               <label>Repository<select id="repository"></select></label>
               <label>Approved case<select id="repair-case"></select></label>
               <label>Objective<textarea id="objective" maxlength="10000" rows="3"></textarea></label>
@@ -53,7 +58,7 @@
                 </select>
               </label>
             </div>
-            <p class="muted">Limits: 5 minutes, 3 retries, 30 tool and model calls.</p>
+            <p class="muted" id="limits"></p>
             <button id="submit" class="primary">Start run</button>
           </form>
         </section>

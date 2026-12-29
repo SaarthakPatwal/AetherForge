@@ -1,9 +1,13 @@
 """Scripted stand-ins shared by tests; no network, GPU, or Docker."""
 
+import io
+import json
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from aetherforge_api.repo_source import Fetch
 from aetherforge_core.repair.cases import RepairCase, read_source, source_hash
 from aetherforge_core.repair.sandbox import IMAGE, CheckResult, Verification
 from aetherforge_core.swarm.contracts import ModelReply, ModelUnavailable
@@ -94,3 +98,28 @@ def repair_answers(*sources: str) -> dict[str, list[Answer]]:
             }
         ],
     }
+
+
+def zipped(files: dict[str, str]) -> bytes:
+    """A GitHub-style archive: every file sits under one top folder."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        for path, text in files.items():
+            bundle.writestr(f"repo-main/{path}", text)
+    return buffer.getvalue()
+
+
+def repository_fetch(files: dict[str, str], asked: list[str] | None = None) -> Fetch:
+    """Stand in for GitHub with one repository and one commit."""
+
+    def fetch(url: str, accept: str, limit: int) -> bytes:
+        if asked is not None:
+            asked.append(url)
+        if url.endswith("/commits/HEAD"):
+            return ("a" * 40).encode()
+        if "codeload" in url:
+            return zipped(files)
+        commit = {"message": "Change the cart total", "author": {"date": "2026-01-01T00:00:00Z"}}
+        return json.dumps([{"sha": "b" * 40, "commit": commit}]).encode()
+
+    return fetch

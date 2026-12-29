@@ -6,14 +6,14 @@ agents depend on this gateway instead of on a provider.
 
 import json
 import urllib.request
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from urllib.parse import urlsplit
 
 from aetherforge_core.risk.routing import RoutingDecision
 from aetherforge_core.swarm.contracts import ModelReply, ModelUnavailable
-from openai import OpenAI, OpenAIError
+from openai import OpenAI, OpenAIError, RateLimitError
 from openai.types.chat import ChatCompletion
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from aetherforge_api.settings import Settings
 
@@ -63,6 +63,27 @@ def strict_schema(node: Any) -> Any:
     return result
 
 
+class ToolTurn(BaseModel):
+    """One tool call chosen by the model.
+
+    A subclass lists the tools on offer. Models that are trained to call tools answer far
+    more reliably this way than with a JSON answer schema.
+    """
+
+    tools: ClassVar[tuple[dict[str, Any], ...]] = ()
+    tool: str
+    arguments: dict[str, Any]
+
+
+def function_tool(name: str, description: str, **properties: dict[str, Any]) -> dict[str, Any]:
+    """Describe one tool; every argument is required."""
+    parameters = {"type": "object", "properties": properties, "required": list(properties)}
+    return {
+        "type": "function",
+        "function": {"name": name, "description": description, "parameters": parameters},
+    }
+
+
 def is_loopback(url: str) -> bool:
     """True only for an address on this machine."""
     return urlsplit(url).hostname in _LOOPBACK
@@ -85,6 +106,7 @@ class ChatModel:
         self._model = model
         self.is_local = is_local
         self.may_receive_source = may_receive_source
+        self.rate_limited = False
 
     @property
     def model_id(self) -> str:
@@ -114,6 +136,14 @@ class ChatModel:
             }
         else:
             options = {"max_tokens": max_tokens, **sampling}
+        offered = schema.tools if issubclass(schema, ToolTurn) else ()
+        if offered:
+            options.update(tools=list(offered), tool_choice="required")
+        else:
+            options["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": schema.__name__, "strict": True, "schema": answer_schema},
+            }
         # The SDK overloads cannot describe provider-specific options.
         create = cast(Any, self._client.chat.completions.create)
         try:
@@ -123,28 +153,27 @@ class ChatModel:
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
-                response_format={
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": schema.__name__,
-                        "strict": True,
-                        "schema": answer_schema,
-                    },
-                },
                 **options,
             )
+        except RateLimitError:
+            self.rate_limited = True
+            raise ModelUnavailable("The provider's request limit is used up.") from None
         except OpenAIError as error:
             # Covers timeouts, rate limits, and connection failures without leaking bodies.
             raise ModelUnavailable(f"Provider error: {type(error).__name__}.") from None
         response = cast(ChatCompletion, completion)
-        if len(response.choices) != 1 or response.choices[0].finish_reason != "stop":
+        expected = {"stop", "tool_calls"} if offered else {"stop"}
+        if len(response.choices) != 1 or response.choices[0].finish_reason not in expected:
             raise ModelUnavailable("The model response was incomplete.")
         message = response.choices[0].message
-        if message.refusal or not message.content:
-            raise ModelUnavailable("The model refused or returned nothing.")
         try:
-            value = schema.model_validate_json(message.content)
-        except ValidationError:
+            if offered:
+                value = _tool_call(schema, message)
+            elif message.refusal or not message.content:
+                raise ModelUnavailable("The model refused or returned nothing.")
+            else:
+                value = schema.model_validate_json(message.content)
+        except ValueError:
             raise ModelUnavailable("The model answer did not match its schema.") from None
         usage = response.usage
         return ModelReply(
@@ -153,6 +182,19 @@ class ChatModel:
             input_tokens=usage.prompt_tokens if usage else 0,
             output_tokens=usage.completion_tokens if usage else 0,
         )
+
+
+def _tool_call[T: BaseModel](schema: type[T], message: Any) -> T:
+    """Accept only a call to one of the offered tools, with JSON arguments."""
+    calls = message.tool_calls
+    if not calls:
+        raise ModelUnavailable("The model did not use a tool.")
+    name = calls[0].function.name
+    offered = cast(type[ToolTurn], schema).tools
+    if name not in {tool["function"]["name"] for tool in offered}:
+        raise ModelUnavailable("The model called a tool that was not offered.")
+    arguments = json.loads(calls[0].function.arguments or "{}")
+    return schema.model_validate({"tool": name, "arguments": arguments})
 
 
 def build_model(config: Settings) -> ChatModel | None:

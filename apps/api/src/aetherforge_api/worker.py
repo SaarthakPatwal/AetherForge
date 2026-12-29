@@ -27,6 +27,14 @@ from aetherforge_api.database import SessionLocal
 from aetherforge_api.local_projects import LocalProjectReader
 from aetherforge_api.model_gateway import AdapterRouter, build_model
 from aetherforge_api.models import RepositoryRecord, RunRecord
+from aetherforge_api.question_agents import (
+    QUESTION_SCOPE,
+    choose_specialists,
+    plan_question,
+    question_agents,
+    question_report,
+)
+from aetherforge_api.question_agents import RECRUITABLE as QUESTION_RECRUITABLE
 from aetherforge_api.registry import available_agent_ids, completion_rates
 from aetherforge_api.repair_agents import (
     RECRUITABLE,
@@ -39,6 +47,7 @@ from aetherforge_api.repair_agents import (
     repair_agents,
     runner_verifier,
 )
+from aetherforge_api.repo_source import Fetch, RepositoryError, fetch_snapshot, http_fetch
 from aetherforge_api.repository_inspection import (
     BundledRepositoryReader,
     GitHubRepositoryReader,
@@ -87,7 +96,9 @@ class RunWorker:
         verifier: Verifier | None = None,
         clock: Callable[[], float] = time.monotonic,
         max_parallel: int = 1,
+        fetch: Fetch = http_fetch,
     ) -> None:
+        self._fetch = fetch
         self._max_parallel = max_parallel
         self._session_factory = session_factory
         self._model = model
@@ -108,7 +119,9 @@ class RunWorker:
         deadline = self._clock() + run.limits.max_duration_seconds
         journal = PostgresJournal(self._session_factory, owner_id=run.owner_id, run_id=run.id)
         try:
-            if run.workflow == "risk":
+            if run.workflow == "question":
+                self._answer(run, journal, deadline)
+            elif run.workflow == "risk":
                 self._investigate(run, journal, deadline)
             else:
                 self._repair(run, journal, deadline)
@@ -167,6 +180,42 @@ class RunWorker:
             max_parallel=self._max_parallel,
         )
         journal.finish(outcome.status, {**report.model_dump(), "team": _team(outcome)})
+
+    def _answer(self, run: ClaimedRun, journal: PostgresJournal, deadline: float) -> None:
+        model = self._model
+        if model is not None and not model.may_receive_source:
+            journal.event(
+                "model.withheld",
+                "The hosted model may not receive repository source, so rule-based agents "
+                "will search only.",
+            )
+            model = None
+        try:
+            snapshot = fetch_snapshot(run.option("repository_url") or "", self._fetch)
+        except RepositoryError as error:
+            journal.event("repository.unavailable", str(error))
+            journal.finish("needs_investigation", {"issues": [str(error)]})
+            return
+        note = run.option("reviewer_note")
+        objective = f"{run.objective} Reviewer feedback: {note}" if note else run.objective
+        specialists = choose_specialists(objective, model, journal)
+        engine = SwarmEngine(
+            self._registry(question_agents(snapshot, model, self._fetch), QUESTION_SCOPE),
+            journal,
+            run.limits,
+            recruitable=QUESTION_RECRUITABLE,
+            clock=self._clock,
+            deadline=deadline,
+            max_parallel=self._max_parallel,
+        )
+        outcome = engine.run(objective=objective, plan=plan_question(run.objective_id, specialists))
+        report = question_report(snapshot, outcome)
+        if getattr(model, "rate_limited", False):
+            limit = (
+                "The model provider's request limit is used up, so parts were answered by rules."
+            )
+            report["issues"] = [limit, *outcome.issues]
+        journal.finish(outcome.status, {**report, "team": _team(outcome)})
 
     def _repair(self, run: ClaimedRun, journal: PostgresJournal, deadline: float) -> None:
         cases = approved_repair_cases()

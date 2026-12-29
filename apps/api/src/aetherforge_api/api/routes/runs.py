@@ -13,10 +13,12 @@ from aetherforge_api.accounts import current_subject
 from aetherforge_api.catalog import approved_repair_cases, bundled_risk_cases
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.event_history import read_event_page
+from aetherforge_api.repo_source import RepositoryError, parse_repository_url
 from aetherforge_api.review_store import get_run_review_decision
 from aetherforge_api.run_store import (
     count_recent_runs,
     create_follow_up_run,
+    create_question_run,
     create_risk_run,
     create_run,
     get_active_owner_id,
@@ -26,6 +28,7 @@ from aetherforge_api.run_store import (
 )
 from aetherforge_api.schemas.errors import ErrorResponse
 from aetherforge_api.schemas.run import (
+    QuestionRunCreateRequest,
     RiskRunCreateRequest,
     RunCreateRequest,
     RunEventResponse,
@@ -128,6 +131,42 @@ def submit_risk_run(
             max_tool_calls=request.limits.max_tool_calls,
         ),
         options=options,
+    )
+    response = RunResponse.model_validate(run)
+    session.commit()
+    start_hosted_worker()
+    return response
+
+
+@router.post(
+    "/question",
+    response_model=RunResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+)
+def submit_question_run(
+    request: QuestionRunCreateRequest,
+    session: Annotated[Session, Depends(get_db_session)],
+) -> RunResponse:
+    """Queue a swarm that answers a question about a public GitHub repository."""
+    try:
+        owner, name = parse_repository_url(request.repository_url)
+    except RepositoryError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    owner_id = get_active_owner_id(session, current_subject())
+    if owner_id is None:
+        raise HTTPException(status_code=404, detail="Account not found.")
+    _enforce_quota(session, owner_id)
+    run = create_question_run(
+        session,
+        owner_id=owner_id,
+        question=request.question,
+        limits=RunLimits(
+            max_duration_seconds=request.limits.max_duration_seconds,
+            max_retries=request.limits.max_retries,
+            max_tool_calls=request.limits.max_tool_calls,
+        ),
+        options={"repository_url": f"https://github.com/{owner}/{name}"},
     )
     response = RunResponse.model_validate(run)
     session.commit()

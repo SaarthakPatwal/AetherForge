@@ -82,6 +82,31 @@ def create_risk_run(
     return _queue(session, run)
 
 
+def create_question_run(
+    session: Session,
+    *,
+    owner_id: UUID,
+    question: str,
+    limits: RunLimits,
+    options: dict[str, object],
+    parent_run_id: UUID | None = None,
+) -> RunRecord:
+    """Queue a question about a public repository; the worker reads it from GitHub."""
+    run = RunRecord(
+        owner_id=owner_id,
+        objective_id=uuid4(),
+        objective=question,
+        status="queued",
+        max_duration_seconds=limits.max_duration_seconds,
+        max_retries=limits.max_retries,
+        max_tool_calls=limits.max_tool_calls,
+        workflow="question",
+        options=options,
+        parent_run_id=parent_run_id,
+    )
+    return _queue(session, run)
+
+
 def create_follow_up_run(session: Session, *, parent: RunRecord, reviewer_note: str) -> RunRecord:
     """Queue a new swarm for a run a person sent back for further investigation."""
     # A rehearsed failure belongs to the original demonstration only.
@@ -93,6 +118,15 @@ def create_follow_up_run(session: Session, *, parent: RunRecord, reviewer_note: 
             session,
             owner_id=parent.owner_id,
             signal=parent.objective,
+            limits=limits,
+            options=options,
+            parent_run_id=parent.id,
+        )
+    if parent.workflow == "question":
+        return create_question_run(
+            session,
+            owner_id=parent.owner_id,
+            question=parent.objective,
             limits=limits,
             options=options,
             parent_run_id=parent.id,

@@ -42,7 +42,9 @@ class RunRecord(Base):
             "'awaiting_review', 'completed', 'failed', 'cancelled', 'needs_investigation')",
             name="ck_runs_status_valid",
         ),
-        CheckConstraint("workflow IN ('repair', 'risk')", name="ck_runs_workflow_valid"),
+        CheckConstraint(
+            "workflow IN ('repair', 'risk', 'question')", name="ck_runs_workflow_valid"
+        ),
         CheckConstraint(
             "(workflow = 'repair') = (repository_id IS NOT NULL)",
             name="ck_runs_repository_matches_workflow",

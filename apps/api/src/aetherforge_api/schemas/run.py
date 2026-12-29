@@ -46,6 +46,24 @@ class RiskRunCreateRequest(BaseModel):
     simulate_failure: str | None = Field(default=None, max_length=64)
 
 
+class QuestionRunCreateRequest(BaseModel):
+    """Ask the swarm about a public GitHub repository."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repository_url: str = Field(min_length=1, max_length=200)
+    question: str = Field(min_length=10, max_length=4_000)
+    limits: RunLimitsRequest
+
+    @field_validator("question")
+    @classmethod
+    def normalize_question(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 10:
+            raise ValueError("Ask a question of at least 10 characters.")
+        return normalized
+
+
 class RunResponse(BaseModel):
     """Safe run state returned by the API."""
 

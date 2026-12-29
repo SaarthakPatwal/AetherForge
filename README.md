@@ -4,8 +4,9 @@
 
 Give AetherForge an objective. It works out which skills the job needs, recruits agents from a registry, and lets them share findings, ask for more help, and replace a member that fails. When they finish, a person sees the evidence and decides. The team is then dissolved and its full record is kept.
 
-Two very different jobs run on the same engine:
+Three jobs run on the same engine:
 
+- **Questions about a GitHub repository.** Paste a public Python repository link and a question or problem. Agents search and read the code, explain the cause, name the files to change, and challenge their own answer.
 - **Python repair.** Agents diagnose a bug, write a patch, test it in a locked-down container, and review it.
 - **Risk investigation.** Agents examine a fictional signal, compare approved records, and report an insight together with its contradictions and open questions.
 
@@ -29,6 +30,10 @@ flowchart LR
 **Risk:** route the signal to specialists → retrieve approved records → specialists assess → combine into one insight → challenge it → person. The team changes with the case, and can grow during the run.
 
 An approval is a recorded decision. AetherForge never applies, merges, or deploys a patch.
+
+**Repository question:** download one commit → choose specialists from the question → search and read → explain → challenge → person. The repository is read in memory and never executed, so a suggested change is labelled untested. Citations and file names are checked against what was actually read.
+
+With a hosted model, code from the repository is sent to that provider only when `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. Accuracy on real bug reports has not been measured yet. A small local model such as `llama3.1:8b` can name the right file and still explain it wrongly.
 
 ## Where AI is used
 

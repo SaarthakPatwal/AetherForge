@@ -1,6 +1,10 @@
 "use strict";
 const el = id => document.getElementById(id);
 const LIMITS = {max_duration_seconds: 300, max_retries: 3, max_tool_calls: 30};
+// Reading a repository takes more steps than a bundled case.
+const QUESTION_LIMITS = {max_duration_seconds: 900, max_retries: 3, max_tool_calls: 50};
+const KINDS = {question: "Question about a repository", risk: "Risk investigation, fictional data", repair: "Code repair"};
+const TITLES = {question: "Answer", risk: "Provisional insight", repair: "Patch and verification"};
 const TERMINAL = new Set(["completed", "failed", "cancelled", "needs_investigation"]);
 const STATUS = {
   queued: ["Queued", "", "Waiting for the worker to pick this up."],
@@ -69,7 +73,7 @@ async function runs() {
     const button = node("button", run.objective);
     button.type = "button";
     button.setAttribute("aria-current", String(run.id === selected));
-    button.append(node("span", (run.workflow === "risk" ? "Risk" : "Repair") + " · " + (STATUS[run.status] || [run.status])[0]));
+    button.append(node("span", ({question: "Question", risk: "Risk"}[run.workflow] || "Repair") + " · " + (STATUS[run.status] || [run.status])[0]));
     button.onclick = () => { selectRun(run.id); guard(async () => { await details(); await runs(); }); };
     return button;
   }), "No runs yet.");
@@ -155,6 +159,23 @@ function riskOutcome(report) {
   if (report.cited_evidence?.length) output.push(node("p", "Cites: " + report.cited_evidence.join(", "), "cites"));
   return output;
 }
+function questionOutcome(report, evidence) {
+  if (!report) return [];
+  const output = [];
+  if (report.repository) output.push(node("p", report.repository + " at " + report.commit.slice(0, 8), "cites"));
+  if (report.cause) output.push(node("p", report.cause));
+  if (report.confidence) output.push(node("p", "Confidence: " + report.confidence, "status"));
+  output.push(...listBlock("Why this confidence", report.confidence_reasons));
+  output.push(...listBlock("Files to change", report.files));
+  if (report.suggested_change) output.push(node("h3", "Suggested change (not run or tested)"), node("pre", report.suggested_change));
+  if (report.challenge) output.push(node("h3", "Challenger: " + (report.verdict === "pass" ? "no objection" : "concern")), node("p", report.challenge));
+  for (const record of evidence.filter(item => (report.cited_evidence || []).includes(item.citation_id))) {
+    output.push(node("h3", record.source_ref), node("pre", String(record.details?.text || record.summary)));
+  }
+  output.push(...listBlock("Problems along the way", report.issues));
+  return output;
+}
+
 async function details() {
   if (!selected) return;
   const ticket = ++generation, path = "/runs/" + selected;
@@ -172,7 +193,7 @@ async function details() {
 
   const [label, tone, next] = STATUS[run.status] || [run.status, "", ""];
   const tokens = calls.reduce((sum, call) => sum + call.input_tokens + call.output_tokens, 0);
-  el("kind").textContent = (run.workflow === "risk" ? "Risk investigation, fictional data" : "Code repair") + (run.parent_run_id ? " · follow-up run" : "");
+  el("kind").textContent = KINDS[run.workflow] + (run.parent_run_id ? " · follow-up run" : "");
   el("title").textContent = run.objective;
   el("status").textContent = label; el("status").className = "status " + tone;
   el("usage").textContent = calls.length + " of " + run.max_tool_calls + " calls used" + (tokens ? " · " + tokens + " tokens" : "");
@@ -180,8 +201,9 @@ async function details() {
   el("cancel").hidden = TERMINAL.has(run.status);
   el("cancel").disabled = mutating;
   fill("tasks", taskItems(tasks), "No tasks yet.");
-  const outcome = run.workflow === "risk" ? riskOutcome(run.report) : repairOutcome(run, patches, tests, reviews, findings);
-  el("result-title").textContent = run.workflow === "risk" ? "Provisional insight" : "Patch and verification";
+  const outcome = run.workflow === "question" ? questionOutcome(run.report, evidence)
+    : run.workflow === "risk" ? riskOutcome(run.report) : repairOutcome(run, patches, tests, reviews, findings);
+  el("result-title").textContent = TITLES[run.workflow];
   fill("outcome", outcome, "Nothing to show yet.");
   fill("findings", findings.map(finding => {
     const item = node("div", "", "item"), head = node("div");
@@ -222,11 +244,15 @@ async function change(work, done) {
 
 const workflow = () => el("create").elements.workflow.value;
 function syncForm() {
-  const risk = workflow() === "risk";
-  el("repair-fields").hidden = risk; el("risk-fields").hidden = !risk;
-  el("objective").required = !risk;
+  const kind = workflow(), risk = kind === "risk", question = kind === "question";
+  el("question-fields").hidden = !question;
+  el("repair-fields").hidden = kind !== "repair"; el("risk-fields").hidden = !risk;
+  el("repo-url").required = el("question").required = question;
+  el("objective").required = kind === "repair";
+  const limits = question ? QUESTION_LIMITS : LIMITS;
+  el("limits").textContent = "Limits: " + limits.max_duration_seconds / 60 + " minutes, " + limits.max_retries + " retries, " + limits.max_tool_calls + " tool and model calls.";
   el("risk-signal").textContent = riskCases.find(item => item.id === el("risk-case").value)?.signal || "";
-  el("submit").disabled = risk ? !riskCases.length : !el("repository").options.length;
+  el("submit").disabled = !question && (risk ? !riskCases.length : !el("repository").options.length);
 }
 el("create").onchange = event => {
   if (event.target.id === "repair-case") {
@@ -238,7 +264,9 @@ el("create").onchange = event => {
 el("create").onsubmit = async event => {
   event.preventDefault(); el("submit").disabled = true;
   await guard(async () => {
-    const run = workflow() === "risk"
+    const run = workflow() === "question"
+      ? await post("/runs/question", {repository_url: el("repo-url").value, question: el("question").value, limits: QUESTION_LIMITS})
+      : workflow() === "risk"
       ? await post("/runs/risk", {case_id: el("risk-case").value, limits: LIMITS, ...(el("simulate").value ? {simulate_failure: el("simulate").value} : {})})
       : await post("/runs", {repository_id: el("repository").value, objective: el("objective").value, limits: LIMITS, ...(el("repair-case").value ? {case_id: el("repair-case").value} : {})});
     selectRun(run.id); message(""); await details(); await runs();
