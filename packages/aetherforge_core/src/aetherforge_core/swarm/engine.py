@@ -22,10 +22,12 @@ from aetherforge_core.swarm.contracts import (
     AgentOutput,
     BudgetExceeded,
     CallRecord,
+    Checkpoint,
     CompletedFinding,
     EvidenceItem,
     ModelReply,
     ModelUnavailable,
+    Progress,
     RecruitmentRequest,
     Selection,
     SimulatedFailure,
@@ -34,6 +36,8 @@ from aetherforge_core.swarm.contracts import (
     SwarmOutcome,
     SwarmStopped,
     ToolNotAllowed,
+    replacement_issue,
+    skipped_issue,
 )
 from aetherforge_core.swarm.registry import SwarmRegistry
 
@@ -59,6 +63,38 @@ class _RunState:
     failures: Counter[UUID] = field(default_factory=Counter[UUID])
     # Agents of one batch run on threads and share the call budget and the journal.
     lock: threading.Lock = field(default_factory=threading.Lock)
+
+    @classmethod
+    def restore(cls, saved: Checkpoint) -> _RunState:
+        """Rebuild the state of an interrupted run from what was recorded."""
+        state = cls(
+            tasks={task.id: task for task in saved.tasks},
+            prerequisites={task.id: set[UUID]() for task in saved.tasks},
+            evidence={item.id: item for item in saved.evidence},
+            done={item.task_id for item in saved.findings} | saved.skipped,
+            findings=list(saved.findings),
+            issues=list(saved.progress.issues),
+            replacements=saved.progress.replacements,
+            recruitments=saved.progress.recruitments,
+            calls=saved.calls,
+        )
+        for dependent, prerequisite in saved.dependencies:
+            state.prerequisites[dependent].add(prerequisite)
+        for agent_id, capability, count in saved.progress.strikes:
+            state.strikes[agent_id, capability] = count
+        for task_id, agent_id in saved.failed_attempts:
+            state.failures[task_id] += 1
+            for capability in state.tasks[task_id].required_capabilities:
+                state.unfit.add((agent_id, capability))
+        return state
+
+    def progress(self) -> Progress:
+        return Progress(
+            issues=tuple(self.issues),
+            replacements=self.replacements,
+            recruitments=self.recruitments,
+            strikes=tuple((agent, item, count) for (agent, item), count in self.strikes.items()),
+        )
 
     def approved_evidence(self) -> tuple[EvidenceItem, ...]:
         return tuple(item for item in self.evidence.values() if item.approved)
@@ -231,15 +267,54 @@ class SwarmEngine:
             {
                 capability
                 for task in plan.tasks
-                if not self._registry.discover(task.required_capabilities)
+                if not task.optional and not self._registry.discover(task.required_capabilities)
                 for capability in task.required_capabilities
             }
         )
         if missing:
             return self._escalate(state, f"No available agent offers: {', '.join(missing)}.")
 
+        return self._drive(objective, state)
+
+    def resume(self, *, objective: str, saved: Checkpoint) -> SwarmOutcome:
+        """Continue an interrupted run. Finished tasks and their results are kept."""
+        state = _RunState.restore(saved)
+        problems: list[str] = []
+        for item in saved.follow_ups:
+            # The interruption may have come after some of these requests were granted.
+            waiting = tuple(
+                request
+                for request in item.requests
+                if not self._already_granted(item.task_id, request, state)
+            )
+            granted = len(waiting) < len(item.requests)
+            problem = self._settle(
+                state.tasks[item.task_id],
+                item.agent_name,
+                waiting,
+                None if granted else item.blocked_reason,
+                state,
+            )
+            if problem is not None:
+                problems.append(problem)
+        self._journal.checkpoint(state.progress())
+        if problems:
+            return self._escalate(state, problems[0])
+        return self._drive(objective, state)
+
+    @staticmethod
+    def _already_granted(task_id: UUID, request: RecruitmentRequest, state: _RunState) -> bool:
+        return any(
+            task_id in state.prerequisites[task.id]
+            and task.required_capabilities == request.capabilities[:1]
+            and task.description == request.reason
+            for task in state.tasks.values()
+        )
+
+    def _drive(self, objective: str, state: _RunState) -> SwarmOutcome:
         while ready := state.ready():
             problem = self._run_batch(objective, ready[: self._max_parallel], state)
+            self._journal.checkpoint(state.progress())
             if problem is not None:
                 return self._escalate(state, problem)
         if len(state.done) != len(state.tasks):
@@ -259,6 +334,11 @@ class SwarmEngine:
         jobs: list[tuple[Task, Selection, _BoundedContext]] = []
         for task in tasks:
             selection = self._select(task, state)
+            if selection is None and task.optional:
+                reason = "nobody is available for it"
+                self._journal.skipped(task, reason)
+                self._skip(task, reason, state)
+                continue
             if selection is None:
                 return f"No remaining agent can complete '{task.title}'."
             self._check_time()
@@ -282,6 +362,8 @@ class SwarmEngine:
             except Exception as error:
                 return error
 
+        if not jobs:
+            return None
         if len(jobs) == 1:
             results = [execute(jobs[0])]
         else:
@@ -311,18 +393,27 @@ class SwarmEngine:
                 )
                 # Exception text may contain provider or repository data; record a safe reason.
                 self._journal.failed(task, card, _safe_reason(error), bool(retry))
+                if not retry and task.optional:
+                    self._skip(task, _safe_reason(error), state)
+                    continue
                 if not retry:
                     problems.append(
                         f"{card.name} failed '{task.title}' and no replacement was allowed."
                     )
                     continue
                 state.replacements += 1
-                state.issues.append(f"{card.name} was replaced after: {_safe_reason(error)}")
+                state.issues.append(replacement_issue(card, _safe_reason(error)))
                 continue
             problem = self._accept(task, card, result, state)
             if problem is not None:
                 problems.append(problem)
         return problems[0] if problems else None
+
+    @staticmethod
+    def _skip(task: Task, reason: str, state: _RunState) -> None:
+        """Let the run continue, and tell the person what is missing."""
+        state.done.add(task.id)
+        state.issues.append(skipped_issue(task, reason))
 
     def _select(self, task: Task, state: _RunState) -> Selection | None:
         """Prefer an agent whose work was not repeatedly sent back; never a failed one."""
@@ -369,15 +460,24 @@ class SwarmEngine:
                 finding=output.finding,
             )
         )
-        granted = [self._recruit(task, card, request, state) for request in output.requests]
-        if output.blocked_reason is not None and not any(granted):
-            return output.blocked_reason
-        return None
+        return self._settle(task, card.name, output.requests, output.blocked_reason, state)
+
+    def _settle(
+        self,
+        task: Task,
+        agent_name: str,
+        requests: tuple[RecruitmentRequest, ...],
+        blocked_reason: str | None,
+        state: _RunState,
+    ) -> str | None:
+        """Act on what an accepted result asked for; return a reason to escalate."""
+        granted = [self._recruit(task, agent_name, request, state) for request in requests]
+        return None if any(granted) else blocked_reason
 
     def _recruit(
         self,
         task: Task,
-        card: AgentCard,
+        agent_name: str,
         request: RecruitmentRequest,
         state: _RunState,
     ) -> bool:
@@ -389,7 +489,7 @@ class SwarmEngine:
         elif not request.rework and set(request.capabilities) <= state.team():
             # Nothing is missing, so this is not an open issue for the reviewer.
             self._journal.event(
-                "recruitment.shared", f"{card.name} asked for {wanted}, which is on the team."
+                "recruitment.shared", f"{agent_name} asked for {wanted}, which is on the team."
             )
             return False
         elif state.recruitments >= self._limits.max_retries:
@@ -405,7 +505,7 @@ class SwarmEngine:
             denial = "no suitable agent is available"
         if denial is not None:
             self._journal.event(
-                "recruitment.denied", f"{card.name} asked for {wanted}, but {denial}."
+                "recruitment.denied", f"{agent_name} asked for {wanted}, but {denial}."
             )
             state.issues.append(f"Unmet request for {wanted}: {request.reason}")
             return False
@@ -421,7 +521,7 @@ class SwarmEngine:
         for dependent, prerequisite in edges:
             state.prerequisites[dependent].add(prerequisite)
         state.recruitments += 1
-        self._journal.tasks_added(added, tuple(edges), card.name, request.reason)
+        self._journal.tasks_added(added, tuple(edges), agent_name, request.reason)
         return True
 
     @staticmethod

@@ -73,6 +73,7 @@ def read_run_tasks(
             description=task.description,
             required_capabilities=tuple(task.required_capabilities),
             status=task.status,
+            optional=task.optional,
             attempt_count=task.attempt_count,
             dependencies=tuple(dependencies_by_task.get(task.id, [])),
             assignments=tuple(assignments_by_task.get(task.id, [])),

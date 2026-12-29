@@ -30,6 +30,18 @@ export function fill(id: string, items: Node[], emptyText = ""): void {
   }
 }
 
+/** Label and value pairs for a <dl>. */
+export function facts(id: string, pairs: [string, string][]): void {
+  fill(
+    id,
+    pairs.map(([label, value]) => {
+      const pair = node("div");
+      pair.append(node("dt", label), node("dd", value));
+      return pair;
+    }),
+  );
+}
+
 export function fold(key: string, title: string, ...children: Node[]): HTMLDetailsElement {
   const box = node("details");
   box.dataset.key = key;

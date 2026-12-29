@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from aetherforge_api.own_agents import MAX_PER_RUN
+
 
 class RunLimitsRequest(BaseModel):
     """Public limits accepted for one bounded run."""
@@ -54,6 +56,8 @@ class QuestionRunCreateRequest(BaseModel):
     repository_url: str = Field(min_length=1, max_length=200)
     question: str = Field(min_length=10, max_length=4_000)
     limits: RunLimitsRequest
+    # Agents the person created that should join this team.
+    agent_ids: list[UUID] = Field(default_factory=list[UUID], max_length=MAX_PER_RUN)
 
     @field_validator("question")
     @classmethod

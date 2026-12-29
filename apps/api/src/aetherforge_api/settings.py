@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     ollama_url: str = Field(
         default="http://127.0.0.1:11434/v1", validation_alias="AETHERFORGE_OLLAMA_URL"
     )
+    # Optional local model for search by meaning, such as nomic-embed-text. Empty: words only.
+    embedding_model: str = Field(default="", validation_alias="AETHERFORGE_EMBEDDING_MODEL")
     # Ollama reads 4096 tokens by default, which silently cuts off code shown to agents.
     ollama_context: int = Field(
         default=8192, ge=2048, le=32768, validation_alias="AETHERFORGE_OLLAMA_CONTEXT"

@@ -77,6 +77,12 @@ class Workspace:
 def workspace(
     api_client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> Workspace:
+    return new_workspace(api_client, db_session, monkeypatch)
+
+
+def new_workspace(
+    api_client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> Workspace:
     subject = f"swarm-{uuid4()}"
     monkeypatch.setattr(settings, "demo_owner_subject", subject)
     seed_demo_repositories(db_session, owner_subject=subject, repositories=[])

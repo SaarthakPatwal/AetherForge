@@ -15,6 +15,7 @@ from aetherforge_api.api.routes.cancellation import router as cancellation_route
 from aetherforge_api.api.routes.event_stream import router as event_stream_router
 from aetherforge_api.api.routes.evidence import router as evidence_router
 from aetherforge_api.api.routes.health import router as health_router
+from aetherforge_api.api.routes.own_agents import router as own_agents_router
 from aetherforge_api.api.routes.patch_proposals import router as patch_proposals_router
 from aetherforge_api.api.routes.repositories import router as repositories_router
 from aetherforge_api.api.routes.review import router as review_router
@@ -33,6 +34,7 @@ app.include_router(health_router)
 app.include_router(auth_router, prefix="/api/v1")
 for router in (
     agents_router,
+    own_agents_router,
     automated_reviews_router,
     evidence_router,
     event_stream_router,

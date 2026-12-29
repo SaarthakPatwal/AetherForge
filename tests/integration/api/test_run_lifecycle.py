@@ -14,7 +14,7 @@ from aetherforge_api.models import (
 )
 from aetherforge_api.repository_seeding import seed_demo_repositories
 from aetherforge_api.run_store import append_run_event, claim_next_queued_run, create_run
-from aetherforge_api.runtime_limits import expire_worker_run, recover_overdue_worker_run
+from aetherforge_api.runtime_limits import expire_worker_run, recover_interrupted_run
 from aetherforge_api.settings import AllowedGitHubRepository
 from aetherforge_api.worker import RunWorker
 from aetherforge_core.domain.objective import Objective
@@ -66,11 +66,11 @@ def test_restart_recovery_expires_only_overdue_active_run(db_session: Session) -
     expired.worker_deadline_at = datetime.now(UTC) - timedelta(seconds=1)
     db_session.flush()
 
-    assert recover_overdue_worker_run(db_session, now=datetime.now(UTC))
+    assert recover_interrupted_run(db_session, now=datetime.now(UTC))
     assert expired.status == "failed"
     assert expired.ended_at is not None
     assert future.status == "planning"
-    assert not recover_overdue_worker_run(db_session, now=datetime.now(UTC))
+    assert not recover_interrupted_run(db_session, now=datetime.now(UTC))
     events = db_session.scalars(
         select(RunEventRecord)
         .where(RunEventRecord.run_id == expired.id)

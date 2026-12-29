@@ -29,6 +29,7 @@ class TaskResponse(BaseModel):
     description: str
     required_capabilities: tuple[str, ...]
     status: str
+    optional: bool
     attempt_count: int
     dependencies: tuple[UUID, ...]
     assignments: tuple[TaskAssignmentResponse, ...]

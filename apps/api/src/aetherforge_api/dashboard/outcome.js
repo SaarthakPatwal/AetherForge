@@ -1,6 +1,5 @@
 // What the swarm concluded, for each of the three workflows.
 import { fold, listBlock, modeBadge, node } from "./dom.js";
-const TONES = { high: "good", moderate: "warn", low: "bad" };
 function diffBlock(text) {
     const block = node("pre");
     for (const line of text.split("\n")) {
@@ -30,9 +29,6 @@ export function questionOutcome(report, evidence) {
     if (report.repository && report.commit) {
         output.push(node("p", report.repository + " at " + report.commit.slice(0, 8), "cites"));
     }
-    if (report.confidence) {
-        output.push(node("p", "Confidence: " + report.confidence, "pill " + TONES[report.confidence]));
-    }
     if (report.cause)
         output.push(node("p", report.cause, "answer"));
     output.push(...listBlock("Why this confidence", report.confidence_reasons));
@@ -56,7 +52,11 @@ export function questionOutcome(report, evidence) {
         box.append(node("p", report.challenge));
         output.push(box);
     }
-    const cited = evidence.filter(item => report.cited_evidence?.includes(item.citation_id ?? ""));
+    // Lines of code first; the file list and the commits after them.
+    const isCode = (item) => /:\d+-\d+$/.test(item.source_ref);
+    const cited = evidence
+        .filter(item => report.cited_evidence?.includes(item.citation_id ?? ""))
+        .sort((a, b) => Number(isCode(b)) - Number(isCode(a)));
     if (cited.length)
         output.push(node("h3", "Code the answer relies on"));
     cited.forEach((record, index) => {

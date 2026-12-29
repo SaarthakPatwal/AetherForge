@@ -107,6 +107,7 @@ def read_runtime() -> RuntimeResponse:
         model_provider=settings.model_provider,
         model_name=settings.model_name,
         model_is_local=settings.model_provider == "ollama",
+        embedding_model=settings.embedding_model,
         source_may_leave_machine=settings.allow_source_egress
         and settings.model_provider in {"groq", "openai", "openrouter"},
         router_configured=settings.router_url is not None,

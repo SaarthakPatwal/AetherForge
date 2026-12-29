@@ -16,6 +16,7 @@ from aetherforge_core.risk.agents import SPECIALIST_FOCUS, FaultInjectedAgent, r
 from aetherforge_core.risk.catalog import RiskCase
 from aetherforge_core.risk.routing import SPECIALISTS, KeywordRouter, RoutingDecision, TeamRouter
 from aetherforge_core.swarm.contracts import (
+    Checkpoint,
     StructuredModel,
     SwarmAgent,
     SwarmJournal,
@@ -129,9 +130,9 @@ def investigate(
     clock: Callable[[], float] = time.monotonic,
     deadline: float | None = None,
     max_parallel: int = 1,
+    saved: Checkpoint | None = None,
 ) -> tuple[RiskReport, SwarmOutcome]:
-    """Run one temporary swarm and stop at the human checkpoint."""
-    planned = plan_investigation(case, objective_id, router, journal)
+    """Run or continue one temporary swarm and stop at the human checkpoint."""
     objective = case.signal
     if reviewer_note:
         objective = f"{case.signal} Reviewer asked for further investigation of: {reviewer_note}"
@@ -144,7 +145,11 @@ def investigate(
         deadline=deadline,
         max_parallel=max_parallel,
     )
-    outcome = engine.run(objective=objective, plan=planned.plan)
+    if saved is not None:
+        outcome = engine.resume(objective=objective, saved=saved)
+    else:
+        planned = plan_investigation(case, objective_id, router, journal)
+        outcome = engine.run(objective=objective, plan=planned.plan)
     return build_report(case, outcome), outcome
 
 

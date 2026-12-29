@@ -150,6 +150,45 @@ class CallRecord:
     output_tokens: int = 0
 
 
+@dataclass(frozen=True, slots=True)
+class Progress:
+    """What the engine remembers besides its tasks, findings, and evidence."""
+
+    issues: tuple[str, ...] = ()
+    replacements: int = 0
+    recruitments: int = 0
+    # (agent, capability, times its work was sent back)
+    strikes: tuple[tuple[UUID, str, int], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class FollowUp:
+    """An accepted result whose requests the engine may not have handled yet."""
+
+    task_id: UUID
+    agent_name: str
+    requests: tuple[RecruitmentRequest, ...]
+    blocked_reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Checkpoint:
+    """Everything needed to continue an interrupted run without repeating finished work."""
+
+    tasks: tuple[Task, ...]
+    # (task, prerequisite)
+    dependencies: tuple[tuple[UUID, UUID], ...]
+    findings: tuple[CompletedFinding, ...] = ()
+    evidence: tuple[EvidenceItem, ...] = ()
+    # Optional tasks that were given up.
+    skipped: frozenset[UUID] = frozenset()
+    # (task, agent) for every attempt that failed.
+    failed_attempts: tuple[tuple[UUID, UUID], ...] = ()
+    follow_ups: tuple[FollowUp, ...] = ()
+    calls: int = 0
+    progress: Progress = Progress()
+
+
 class TaskContext(Protocol):
     """The only surface through which an agent can see data or cause effects."""
 
@@ -200,6 +239,14 @@ class Selection:
     reason: str
 
 
+def replacement_issue(card: AgentCard, reason: str) -> str:
+    return f"{card.name} was replaced after: {reason}"
+
+
+def skipped_issue(task: Task, reason: str) -> str:
+    return f"The optional step '{task.title}' was skipped: {reason}."
+
+
 class SwarmJournal(Protocol):
     """Durable or in-memory audit log. Any method may raise ``SwarmStopped``."""
 
@@ -223,7 +270,15 @@ class SwarmJournal(Protocol):
 
     def failed(self, task: Task, card: AgentCard, reason: str, will_retry: bool) -> None: ...
 
+    def skipped(self, task: Task, reason: str) -> None:
+        """Nobody could take on an optional task."""
+        ...
+
     def event(self, event_type: str, summary: str) -> None: ...
+
+    def checkpoint(self, progress: Progress) -> None:
+        """Every accepted result so far has been acted on."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)

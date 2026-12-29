@@ -22,6 +22,14 @@ export function fill(id, items, emptyText = "") {
             item.open = true;
     }
 }
+/** Label and value pairs for a <dl>. */
+export function facts(id, pairs) {
+    fill(id, pairs.map(([label, value]) => {
+        const pair = node("div");
+        pair.append(node("dt", label), node("dd", value));
+        return pair;
+    }));
+}
 export function fold(key, title, ...children) {
     const box = node("details");
     box.dataset.key = key;

@@ -1,8 +1,8 @@
 """PostgreSQL implementation of the swarm journal.
 
 Each method commits its own short transaction while holding the run's row lock.
-If a person cancelled the run or it expired, the next write raises
-``SwarmStopped``, so late agent work is never recorded.
+If a person cancelled the run, it expired, or another worker took it over, the
+next write raises ``SwarmStopped``, so late agent work is never recorded.
 """
 
 import hashlib
@@ -22,8 +22,10 @@ from aetherforge_core.swarm.contracts import (
     AgentOutput,
     CallRecord,
     Finding,
+    Progress,
     Selection,
     SwarmStopped,
+    skipped_issue,
 )
 from aetherforge_core.swarm.memory_journal import (
     describe_assignment,
@@ -35,6 +37,13 @@ from aetherforge_core.swarm.memory_journal import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from aetherforge_api.checkpoint_store import (
+    save_failure,
+    save_follow_up,
+    save_progress,
+    save_recruitment,
+    save_skip,
+)
 from aetherforge_api.models import (
     AgentCallRecord,
     AutomatedReviewRecord,
@@ -57,11 +66,17 @@ class PostgresJournal:
     """Persist every swarm transition for one claimed run."""
 
     def __init__(
-        self, session_factory: sessionmaker[Session], *, owner_id: UUID, run_id: UUID
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        owner_id: UUID,
+        run_id: UUID,
+        worker_token: UUID | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._owner_id = owner_id
         self._run_id = run_id
+        self._worker_token = worker_token
 
     def event(self, event_type: str, summary: str) -> None:
         with self._active_run() as (session, _):
@@ -87,7 +102,7 @@ class PostgresJournal:
         requested_by: str,
         reason: str,
     ) -> None:
-        with self._active_run() as (session, _):
+        with self._active_run() as (session, run):
             for task in tasks:
                 create_task(session, owner_id=self._owner_id, run_id=self._run_id, task=task)
             for dependent, prerequisite in dependencies:
@@ -97,6 +112,7 @@ class PostgresJournal:
                     run_id=self._run_id,
                     dependency=TaskDependency(dependent, prerequisite),
                 )
+            save_recruitment(run)
             self._append(
                 session, "recruitment.granted", describe_recruitment(tasks, requested_by, reason)
             )
@@ -177,14 +193,26 @@ class PostgresJournal:
                 )
             )
             self._save_repair_artifacts(session, run, task, card, finding)
+            save_follow_up(run, task.id, output)
             self._append(session, "task.completed", describe_completion(card, output))
 
     def failed(self, task: Task, card: AgentCard, reason: str, will_retry: bool) -> None:
-        with self._active_run() as (session, _):
+        with self._active_run() as (session, run):
             self._finish(session, task.id, "failed")
             if will_retry:
                 self._task(session, task.id, "failed").status = "pending"
+            save_failure(run, task, card, reason, will_retry)
             self._append(session, "task.failed", describe_failure(task, card, reason, will_retry))
+
+    def skipped(self, task: Task, reason: str) -> None:
+        with self._active_run() as (session, run):
+            self._task(session, task.id, "pending").status = "failed"
+            save_skip(run, task, reason)
+            self._append(session, "task.skipped", skipped_issue(task, reason))
+
+    def checkpoint(self, progress: Progress) -> None:
+        with self._active_run() as (_, run):
+            save_progress(run, progress)
 
     def finish(self, status: str, report: dict[str, object]) -> None:
         """Stop at the human checkpoint, or dissolve the swarm for investigation."""
@@ -265,6 +293,9 @@ class PostgresJournal:
             )
             if run is None or run.status not in _ACTIVE:
                 raise SwarmStopped("The run is no longer active.")
+            if run.worker_token != self._worker_token:
+                raise SwarmStopped("Another worker continues this run.")
+            run.worker_seen_at = datetime.now(UTC)
             yield session, run
 
     def _task(self, session: Session, task_id: UUID, status: str) -> TaskRecord:

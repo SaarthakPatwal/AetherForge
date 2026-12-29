@@ -4,18 +4,26 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
-    <title>AetherForge workspace</title>
+    <title>AetherForge</title>
+    <link rel="icon" href="mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
     <script type="module" src="app.js"></script>
   </head>
   <body>
     <header>
-      <div class="brand"><strong>AetherForge</strong><span>Agent swarm orchestration</span></div>
-      <span id="runtime">Checking runtime…</span>
-      <span id="account" hidden><span id="who"></span> <button id="logout" type="button">Sign out</button></span>
+      <div class="brand"><img src="mark.svg" alt="" width="26" height="26"><strong>AetherForge</strong></div>
+      <nav id="nav" aria-label="Main">
+        <button type="button" data-view="ask" aria-current="page">Ask</button>
+        <button type="button" data-view="agents">Agents</button>
+        <button type="button" data-view="demos">Demos</button>
+      </nav>
+      <div class="tools">
+        <span id="account" hidden><span id="who"></span> <button id="logout" type="button" class="quiet">Sign out</button></span>
+        <button id="refresh" type="button" class="quiet">Refresh</button>
+      </div>
     </header>
     <p id="message" role="status" aria-live="polite"></p>
-    <section id="sign-in" hidden>
+    <section id="sign-in" class="panel" hidden>
       <h1>Sign in</h1>
       <form id="credentials">
         <label>Username<input id="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="username"></label>
@@ -26,105 +34,125 @@
       </form>
     </section>
     <div class="layout" id="workspace">
-      <aside>
-        <section>
-          <h2>New run</h2>
-          <form id="create">
-            <fieldset class="tabs">
-              <legend>Workflow</legend>
-              <label><input type="radio" name="workflow" value="question" checked><span>Ask about a GitHub repo</span></label>
-              <label><input type="radio" name="workflow" value="repair"><span>Repair code</span></label>
-              <label><input type="radio" name="workflow" value="risk"><span>Investigate risk</span></label>
-            </fieldset>
-            <div id="question-fields">
-              <label>Public Python repository<input id="repo-url" type="url" maxlength="200" placeholder="https://github.com/owner/name"></label>
-              <label>Your question or problem<textarea id="question" minlength="10" maxlength="4000" rows="4" placeholder="Why does login fail with an empty password?"></textarea></label>
-            </div>
-            <div id="repair-fields" hidden>
-              <label>Repository<select id="repository"></select></label>
-              <label>Approved case<select id="repair-case"></select></label>
-              <label>Objective<textarea id="objective" maxlength="10000" rows="3"></textarea></label>
-            </div>
-            <div id="risk-fields" hidden>
-              <label>Fictional case<select id="risk-case"></select></label>
-              <p id="risk-signal" class="muted"></p>
-              <label>Rehearse a failure
-                <select id="simulate">
-                  <option value="">None</option>
-                  <option value="risk.incident">Incident analyst fails</option>
-                  <option value="risk.control">Control tester fails</option>
-                  <option value="risk.policy">Policy analyst fails</option>
-                  <option value="risk.thirdparty">Third-party analyst fails</option>
-                </select>
-              </label>
-            </div>
-            <p class="muted" id="limits"></p>
-            <button id="submit" class="primary wide">Start run</button>
-          </form>
-        </section>
-        <section>
-          <h2>Recent runs</h2>
-          <div id="runs"></div>
-          <button id="refresh" type="button">Refresh</button>
-        </section>
-      </aside>
       <main>
-        <div id="empty">
-          <section>
-            <h1>A temporary team for every question</h1>
-            <p>The swarm is assembled for one objective and dissolved when you decide.</p>
-            <ol class="how">
-              <li><strong>Plan</strong><span>Work out which skills the job needs.</span></li>
-              <li><strong>Recruit</strong><span>Pick agents from the registry by skill and track record.</span></li>
-              <li><strong>Challenge</strong><span>Agents share evidence, replace failures and dispute the answer.</span></li>
-              <li><strong>Decide</strong><span>You approve, reject or ask for more.</span></li>
-            </ol>
+        <div id="start">
+          <h1 id="start-title">Ask about a repository</h1>
+          <section class="stage split">
+            <form id="create">
+              <div id="question-fields">
+                <label>Public Python repository<input id="repo-url" type="url" maxlength="200" placeholder="https://github.com/owner/name"></label>
+                <label>Your question<textarea id="question" minlength="10" maxlength="4000" rows="4" placeholder="Why does login fail with an empty password?"></textarea></label>
+                <fieldset id="own-fields" hidden>
+                  <legend>Your agents to include</legend>
+                  <div id="own-choice" class="chips"></div>
+                  <p id="own-hint" class="muted"></p>
+                </fieldset>
+              </div>
+              <div id="demo-fields" hidden>
+                <fieldset class="chips">
+                  <legend>Demo</legend>
+                  <label><input type="radio" name="workflow" value="repair" checked>Repair code</label>
+                  <label><input type="radio" name="workflow" value="risk">Investigate risk</label>
+                </fieldset>
+                <div id="repair-fields">
+                  <p id="repair-hint" class="warn" hidden>No repository is enrolled. Run the seed command from the README first.</p>
+                  <label>Repository<select id="repository"></select></label>
+                  <label>Approved case<select id="repair-case"></select></label>
+                  <label>Objective<textarea id="objective" maxlength="10000" rows="3"></textarea></label>
+                </div>
+                <div id="risk-fields" hidden>
+                  <label>Fictional case<select id="risk-case"></select></label>
+                  <p id="risk-signal" class="muted"></p>
+                  <label>Rehearse a failure
+                    <select id="simulate">
+                      <option value="">None</option>
+                      <option value="risk.incident">Incident analyst fails</option>
+                      <option value="risk.control">Control tester fails</option>
+                      <option value="risk.policy">Policy analyst fails</option>
+                      <option value="risk.thirdparty">Third-party analyst fails</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <button id="submit" class="primary">Start the team</button>
+            </form>
+            <canvas id="swarm" aria-hidden="true"></canvas>
           </section>
           <section>
-            <h2>Agent registry</h2>
+            <h2>Recent runs</h2>
+            <div id="runs" class="rows"></div>
+          </section>
+        </div>
+
+        <div id="agents" hidden>
+          <h1>Agents</h1>
+          <section>
+            <h2>Your agents</h2>
+            <div id="own-list" class="tiles"></div>
+            <details id="own-box">
+              <summary id="own-form-title">Create an agent</summary>
+              <form id="own-form">
+                <label>Name<input id="own-name" required minlength="3" maxlength="40" placeholder="Performance Checker"></label>
+                <label>What it does, in one line<input id="own-description" required minlength="5" maxlength="160" placeholder="Looks for slow code"></label>
+                <label>Instructions<textarea id="own-instructions" required minlength="20" maxlength="2000" rows="4" placeholder="Look for loops inside loops and files read more than once. Name the exact lines and explain why each one is slow."></textarea></label>
+                <label class="check"><input id="own-search" type="checkbox" checked> May search and read more of the code itself</label>
+                <button id="own-save" class="primary">Create agent</button>
+                <button id="own-cancel" type="button" hidden>Cancel</button>
+                <p class="muted">Your agents only read and report. They cannot change code or approve results.</p>
+              </form>
+            </details>
+          </section>
+          <section>
+            <h2>Built-in agents</h2>
             <div class="scroll"><table>
-              <thead><tr><th>Agent</th><th>Works by</th><th>Capability</th><th>What it does</th></tr></thead>
+              <thead><tr><th>Agent</th><th>Works by</th><th>What it does</th></tr></thead>
               <tbody id="registry"></tbody>
             </table></div>
           </section>
         </div>
+
         <div id="run" hidden>
-          <section class="run-head">
-            <p id="kind" class="muted"></p>
-            <h1 id="title"></h1>
-            <p><span id="status" class="pill"></span> <span id="usage" class="muted"></span></p>
-            <progress id="usage-bar" max="1" value="0" aria-label="Share of the call budget used"></progress>
-            <p id="next-step"></p>
-            <button id="cancel" type="button">Cancel run</button>
-            <button id="back" type="button">Agent registry</button>
+          <section class="stage" id="run-head">
+            <span id="status" class="tag"></span>
+            <div class="stage-body">
+              <p id="kind" class="mono"></p>
+              <h1 id="title"></h1>
+              <dl id="facts" class="facts"></dl>
+            </div>
+            <footer>
+              <p id="next-step"></p>
+              <button id="cancel" type="button" class="quiet">Cancel run</button>
+              <button id="again" type="button" class="quiet" hidden>Ask again</button>
+            </footer>
           </section>
-          <section id="result">
+          <section id="result" hidden>
             <h2 id="result-title">Result</h2>
             <div id="outcome"></div>
           </section>
-          <section id="decision-panel">
+          <section id="decision-panel" hidden>
             <h2>Your decision</h2>
             <form id="review">
-              <fieldset class="switch">
+              <fieldset class="chips">
                 <legend>Decision</legend>
-                <label><input type="radio" name="decision" value="approve" required> Approve</label>
-                <label><input type="radio" name="decision" value="reject"> Reject</label>
-                <label><input type="radio" name="decision" value="investigate"> Investigate further</label>
+                <label><input type="radio" name="decision" value="approve" required>Approve</label>
+                <label><input type="radio" name="decision" value="reject">Reject</label>
+                <label><input type="radio" name="decision" value="investigate">Investigate further</label>
               </fieldset>
               <label>Reason<textarea id="comment" required maxlength="2000" rows="2"></textarea></label>
               <button id="decide" class="primary">Record decision</button>
-              <p class="muted">Approval is a record. AetherForge never merges, deploys, or contacts anyone.</p>
             </form>
             <p id="saved-review"></p>
-            <button id="follow-up" type="button" class="primary" hidden>Start follow-up swarm</button>
+            <button id="follow-up" type="button" class="primary" hidden>Start follow-up team</button>
           </section>
           <section>
             <h2>The team at work</h2>
-            <ol id="tasks" class="team"></ol>
-          </section>
-          <section>
+            <div id="graph" class="scroll"></div>
+            <details id="steps">
+              <summary>Each step in detail</summary>
+              <ol id="tasks" class="team"></ol>
+            </details>
             <details>
-              <summary>Findings the agents exchanged</summary>
+              <summary>What the agents told each other</summary>
               <div id="findings"></div>
             </details>
             <details>
@@ -139,12 +167,27 @@
               </table></div>
             </details>
             <details>
-              <summary>Audit trail (<span id="event-count">0</span> events)</summary>
+              <summary>Full audit trail (<span id="event-count">0</span> events)</summary>
               <ol id="events"></ol>
             </details>
           </section>
         </div>
       </main>
+      <aside>
+        <section id="usage-panel" hidden>
+          <h2>Usage</h2>
+          <div id="usage-bar" class="ticks" role="img"></div>
+          <dl id="usage" class="facts small"></dl>
+        </section>
+        <section id="trace-panel" hidden>
+          <h2>Trace</h2>
+          <ol id="trace" class="trace"></ol>
+        </section>
+        <section>
+          <h2>Setup</h2>
+          <dl id="runtime" class="pairs"></dl>
+        </section>
+      </aside>
     </div>
   </body>
 </html>

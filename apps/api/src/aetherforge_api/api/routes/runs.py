@@ -13,6 +13,7 @@ from aetherforge_api.accounts import current_subject
 from aetherforge_api.catalog import approved_repair_cases, bundled_risk_cases
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.event_history import read_event_page
+from aetherforge_api.own_agents import chosen_agents
 from aetherforge_api.repo_source import RepositoryError, parse_repository_url
 from aetherforge_api.review_store import get_run_review_decision
 from aetherforge_api.run_store import (
@@ -157,6 +158,12 @@ def submit_question_run(
     if owner_id is None:
         raise HTTPException(status_code=404, detail="Account not found.")
     _enforce_quota(session, owner_id)
+    options: dict[str, object] = {"repository_url": f"https://github.com/{owner}/{name}"}
+    if request.agent_ids:
+        wanted = tuple(dict.fromkeys(str(item) for item in request.agent_ids))
+        if len(chosen_agents(session, owner_id=owner_id, wanted=wanted)) != len(wanted):
+            raise HTTPException(status_code=404, detail="One of your agents was not found.")
+        options["agent_ids"] = list(wanted)
     run = create_question_run(
         session,
         owner_id=owner_id,
@@ -166,7 +173,7 @@ def submit_question_run(
             max_retries=request.limits.max_retries,
             max_tool_calls=request.limits.max_tool_calls,
         ),
-        options={"repository_url": f"https://github.com/{owner}/{name}"},
+        options=options,
     )
     response = RunResponse.model_validate(run)
     session.commit()

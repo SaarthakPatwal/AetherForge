@@ -91,3 +91,8 @@ class RunRecord(Base):
     )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     worker_deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Which worker holds the run, and when it last showed that it is alive.
+    worker_token: Mapped[UUID | None] = mapped_column(Uuid)
+    worker_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the engine must remember to continue, beyond the task and finding records.
+    checkpoint: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))

@@ -6,7 +6,13 @@ from uuid import UUID
 from aetherforge_core.domain.agent_card import AgentCard
 from aetherforge_core.domain.task import Task
 from aetherforge_core.domain.task_plan import TaskPlan
-from aetherforge_core.swarm.contracts import AgentOutput, CallRecord, Selection
+from aetherforge_core.swarm.contracts import (
+    AgentOutput,
+    CallRecord,
+    Progress,
+    Selection,
+    skipped_issue,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +64,13 @@ class MemoryJournal:
 
     def failed(self, task: Task, card: AgentCard, reason: str, will_retry: bool) -> None:
         self.event("task.failed", describe_failure(task, card, reason, will_retry))
+
+    def skipped(self, task: Task, reason: str) -> None:
+        self.event("task.skipped", skipped_issue(task, reason))
+
+    def checkpoint(self, progress: Progress) -> None:
+        """Nothing outlives this process, so there is nothing to continue from."""
+        del progress
 
 
 def describe_recruitment(tasks: tuple[Task, ...], requested_by: str, reason: str) -> str:

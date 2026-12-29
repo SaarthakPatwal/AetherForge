@@ -187,7 +187,10 @@ def claim_next_queued_run(
         return None
 
     run.status = "planning"
-    run.worker_deadline_at = datetime.now(UTC) + timedelta(seconds=run.max_duration_seconds)
+    run.worker_token = uuid4()
+    now = datetime.now(UTC)
+    run.worker_seen_at = now
+    run.worker_deadline_at = now + timedelta(seconds=run.max_duration_seconds)
     session.flush()
     event = append_run_event(
         session,

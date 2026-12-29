@@ -13,6 +13,8 @@ class Task:
     title: str
     description: str
     required_capabilities: tuple[str, ...]
+    # The run continues without an optional task if nobody can finish it.
+    optional: bool = False
 
     def __post_init__(self) -> None:
         """Reject tasks without a title, description, or capability."""

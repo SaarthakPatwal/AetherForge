@@ -1,37 +1,47 @@
 // The screen: start a run, watch the team work, and record a decision.
-import { el, fill, modeBadge, node } from "./dom.js";
+import { el, facts, fill, modeBadge, node } from "./dom.js";
 import { questionOutcome, repairOutcome, riskOutcome } from "./outcome.js";
+import { taskGraph } from "./graph.js";
+import { chosenAgents, fillForm, formValues, limitChoice, showOwnAgents } from "./own.js";
+import { drawSwarm } from "./swarm.js";
 import { teamCards } from "./team.js";
 const LIMITS = { max_duration_seconds: 300, max_retries: 3, max_tool_calls: 30 };
 // Reading a repository takes more steps than a bundled case.
 const QUESTION_LIMITS = { max_duration_seconds: 900, max_retries: 3, max_tool_calls: 50 };
 const KINDS = {
-    question: "Question about a repository",
+    question: "Repository question",
     risk: "Risk investigation, fictional data",
     repair: "Code repair",
 };
-const SHORT_KINDS = { question: "Question", risk: "Risk", repair: "Repair" };
 const TITLES = {
     question: "Answer",
     risk: "Provisional insight",
     repair: "Patch and verification",
 };
+const ACTIVE = new Set(["planning", "executing"]);
 const TERMINAL = new Set(["completed", "failed", "cancelled", "needs_investigation"]);
 const STATUS = {
     queued: ["Queued", "", "Waiting for the worker to pick this up."],
-    planning: ["Planning", "warn", "The coordinator is planning and assembling a team."],
-    executing: ["Working", "warn", "The swarm is working. This page updates by itself."],
-    awaiting_review: ["Needs your decision", "warn", "The swarm has finished. Check the result below, then record your decision."],
+    planning: ["Planning", "warn", "Choosing the team."],
+    executing: ["Working", "warn", "The team is working. This page updates by itself."],
+    awaiting_review: ["Needs your decision", "warn", "The team has finished. Check the result, then decide."],
     completed: ["Approved", "good", "You approved this result. Nothing was merged or deployed."],
-    failed: ["Closed without approval", "bad", "This result was rejected or the run could not continue."],
+    failed: ["Closed", "bad", "This run could not continue."],
     cancelled: ["Cancelled", "", "This run was cancelled."],
-    needs_investigation: ["Needs investigation", "bad", "The swarm could not finish this alone, or you asked for more work."],
+    needs_investigation: ["Needs investigation", "bad", "The team could not finish this alone."],
 };
 const CAPABILITY_GROUPS = {
     repo: "Questions about a repository",
     python: "Code repair",
     risk: "Risk investigation",
 };
+const VIEW_TITLES = { ask: "Ask about a repository", demos: "Demos" };
+// The trace shows what moved the run forward; the audit trail has everything.
+const TRACED = /^(run|team|swarm|coordinator|recruitment|repository|review|routing)\.|^model\.withheld$|^task\.(completed|failed|skipped)$/;
+const WORKER_PATIENCE = 20_000;
+let view = "ask";
+let recent = [];
+let current = null;
 let selected = null;
 let generation = 0;
 let live = null;
@@ -39,6 +49,8 @@ let mutating = false;
 let polling = false;
 let pending = null;
 let shown = "";
+let hasModel = false;
+let editing = null;
 let repairCases = [];
 let riskCases = [];
 const agents = new Map();
@@ -54,6 +66,8 @@ async function api(path, options = {}) {
         headers: { "Content-Type": "application/json" },
         ...options,
     });
+    if (response.status === 204)
+        return undefined;
     let data;
     try {
         data = await response.json();
@@ -78,12 +92,14 @@ function selectRun(id) {
     for (const choice of el("review").querySelectorAll("input[name=decision]")) {
         choice.checked = false;
     }
-    el("empty").hidden = id !== null;
-    el("run").hidden = id === null;
+    current = null;
+    layout();
+    // Something else is on screen now, so begin at its top.
+    window.scrollTo(0, 0);
     if (id === null)
         return;
     el("title").textContent = "Loading…";
-    for (const part of ["kind", "status", "usage", "next-step", "tasks", "outcome", "findings", "evidence", "calls", "events", "saved-review"]) {
+    for (const part of ["kind", "status", "usage", "next-step", "facts", "usage-bar", "trace", "graph", "tasks", "outcome", "findings", "evidence", "calls", "events", "saved-review"]) {
         el(part).replaceChildren();
     }
     el("result").hidden = el("decision-panel").hidden = true;
@@ -105,21 +121,49 @@ function refreshSoon() {
         }, 250);
     }
 }
+/** Show the parts of the page that belong to the chosen tab or run. */
+function layout() {
+    const open = selected !== null;
+    el("run").hidden = el("usage-panel").hidden = el("trace-panel").hidden = !open;
+    el("start").hidden = open || view === "agents";
+    el("agents").hidden = open || view !== "agents";
+    for (const tab of el("nav").querySelectorAll("button")) {
+        if (tab.dataset.view === view && !open)
+            tab.setAttribute("aria-current", "page");
+        else
+            tab.removeAttribute("aria-current");
+    }
+    if (view !== "agents")
+        el("start-title").textContent = VIEW_TITLES[view];
+    syncForm();
+}
+function show(next) {
+    view = next;
+    message("");
+    selectRun(null);
+    void guard(runs);
+}
+function ago(time) {
+    const minutes = Math.floor((Date.now() - Date.parse(time)) / 60_000);
+    if (minutes < 1)
+        return "now";
+    if (minutes < 60)
+        return minutes + " min";
+    return minutes < 1440 ? Math.floor(minutes / 60) + " h" : Math.floor(minutes / 1440) + " d";
+}
 async function runs() {
-    const records = await api("/runs?limit=30");
-    const items = records.map(run => {
+    recent = await api("/runs?limit=30");
+    const items = recent.filter(run => (run.workflow === "question") === (view !== "demos")).map(run => {
         const [label, tone] = STATUS[run.status] ?? [run.status, ""];
         const item = node("button", "", "run-item");
         item.type = "button";
-        item.setAttribute("aria-current", String(run.id === selected));
-        const meta = node("span", "", "meta");
-        meta.append(node("span", "", "dot " + tone), SHORT_KINDS[run.workflow] + " · " + label);
-        item.append(node("span", run.objective, "objective"), meta);
+        const state = node("span", "", "state " + tone);
+        state.append(node("span", "", "dot"), label);
+        item.append(node("span", run.objective, "objective"), state, node("span", ago(run.created_at), "when"));
         item.onclick = () => {
             selectRun(run.id);
             void guard(async () => {
                 await details();
-                await runs();
             });
         };
         return item;
@@ -149,6 +193,45 @@ function callRows(calls) {
         row.append(node("td", call.agent_name), node("td", (call.kind === "model" ? "Model: " : "Tool: ") + call.name), node("td", (call.succeeded ? "OK" : "Failed") + (call.detail ? ", " + call.detail : ""), call.succeeded ? "" : "bad"), node("td", took), node("td", call.kind === "model" ? call.input_tokens + " / " + call.output_tokens : "–"));
         return row;
     });
+}
+function drawUsage(run, calls) {
+    // One tick for every call the run may make; lit ticks are used.
+    const ticks = Array.from({ length: run.max_tool_calls }, (_, index) => {
+        const call = calls[index];
+        return node("i", "", call ? (call.succeeded ? call.kind : "failed") : "");
+    });
+    fill("usage-bar", ticks);
+    el("usage-bar").setAttribute("aria-label", calls.length + " of " + run.max_tool_calls + " calls used");
+    const tokens = calls.reduce((sum, call) => sum + call.input_tokens + call.output_tokens, 0);
+    facts("usage", [
+        ["Calls", calls.length + "/" + run.max_tool_calls],
+        ["Tokens", tokens < 10_000 ? String(tokens) : Math.round(tokens / 1000) + "k"],
+        ["Failed", String(calls.filter(call => !call.succeeded).length)],
+    ]);
+}
+function drawTrace(events) {
+    // Newest first, so a running team is followed without scrolling.
+    const items = events.filter(event => TRACED.test(event.event_type)).reverse().map(event => {
+        const bad = /failed|timed_out|denied|skipped|unavailable|escalated/.test(event.event_type);
+        const item = node("li", "", bad ? "bad" : "");
+        const at = new Date(event.occurred_at);
+        const time = node("time", at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }));
+        time.dateTime = event.occurred_at;
+        item.title = event.summary;
+        item.append(time, node("span", event.summary));
+        return item;
+    });
+    fill("trace", items);
+}
+function elapsed(run, events) {
+    const start = events.find(event => event.event_type === "run.planning_started");
+    if (!start)
+        return "–";
+    // Waiting for a person is not working time.
+    const end = events.find(event => /^(run\.(awaiting_review|cancelled|timed_out)|swarm\.dissolved)$/.test(event.event_type));
+    const stop = end?.occurred_at ?? run.ended_at;
+    const seconds = Math.max(0, Math.round(((stop ? Date.parse(stop) : Date.now()) - Date.parse(start.occurred_at)) / 1000));
+    return seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + (seconds % 60) + "s";
 }
 async function allEvents(path) {
     const events = await api(path + "/events?limit=100");
@@ -182,23 +265,46 @@ async function details() {
     if (ticket !== generation)
         return;
     button("cancel").disabled = button("decide").disabled = mutating;
+    current = run;
+    const waiting = run.status === "queued" && Date.now() - Date.parse(run.created_at) > WORKER_PATIENCE;
+    if (waiting)
+        recent = await api("/runs?limit=30");
+    if (ticket !== generation)
+        return;
+    const busy = recent.some(item => item.id !== run.id && ACTIVE.has(item.status));
+    const stuck = !waiting ? "" : busy
+        ? "Waiting for another run to finish."
+        : "Still waiting. Is the worker running? Start it in a second terminal.";
     // Redrawing an unchanged run would lose the reader's place in long code.
-    const state = JSON.stringify([run, tasks, events.length, calls.length, findings.length, review]);
+    const state = JSON.stringify([run, tasks, events.length, calls.length, findings.length, review, stuck]);
     if (state === shown)
         return;
     shown = state;
-    const [label, tone, next] = STATUS[run.status] ?? [run.status, "", ""];
-    const tokens = calls.reduce((sum, call) => sum + call.input_tokens + call.output_tokens, 0);
+    let [label, tone, next] = STATUS[run.status] ?? [run.status, "", ""];
+    if (review?.decision === "reject")
+        [label, next] = ["Rejected", "You rejected this result."];
+    if (review?.decision === "investigate")
+        next = "You asked for more work.";
+    if (stuck)
+        next = stuck;
     el("kind").textContent = KINDS[run.workflow] + (run.parent_run_id ? " · follow-up run" : "");
     el("title").textContent = run.objective;
     el("status").textContent = label;
-    el("status").className = "pill " + tone;
-    el("usage").textContent = calls.length + " of " + run.max_tool_calls + " calls used" + (tokens ? " · " + tokens + " tokens" : "");
-    const meter = el("usage-bar");
-    meter.max = run.max_tool_calls;
-    meter.value = calls.length;
+    el("status").className = "tag " + tone;
+    const done = tasks.filter(task => task.status === "completed").length;
+    const members = new Set(tasks.flatMap(task => task.assignments.map(item => item.agent_id)));
+    facts("facts", [
+        ...(run.report?.confidence ? [["Confidence", run.report.confidence]] : []),
+        ["Steps done", done + "/" + tasks.length],
+        ["Agents", String(members.size)],
+        ["Time", elapsed(run, events)],
+    ]);
+    drawUsage(run, calls);
+    drawTrace(events);
     el("next-step").textContent = next;
     button("cancel").hidden = TERMINAL.has(run.status);
+    button("again").hidden = run.workflow !== "question" || !TERMINAL.has(run.status);
+    fill("graph", taskGraph(tasks, agents));
     fill("tasks", teamCards(tasks, findings, agents), "No tasks yet.");
     const outcome = run.workflow === "question" ? questionOutcome(run.report, evidence)
         : run.workflow === "risk" ? riskOutcome(run.report)
@@ -215,7 +321,9 @@ async function details() {
     el("review").hidden = run.status !== "awaiting_review";
     const verbs = { approve: "approve", reject: "reject", investigate: "investigate further" };
     el("saved-review").textContent = review ? "You chose to " + verbs[review.decision] + ": " + review.comment : "";
-    button("follow-up").hidden = review?.decision !== "investigate";
+    // A run has at most one follow-up.
+    const followed = recent.some(item => item.parent_run_id === run.id);
+    button("follow-up").hidden = review?.decision !== "investigate" || followed;
     el("decision-panel").hidden = run.status !== "awaiting_review" && !review;
     if (TERMINAL.has(run.status) && live) {
         live.close();
@@ -244,18 +352,17 @@ async function change(work, done) {
     }
 }
 const chosen = (form, name) => el(form).querySelector(`input[name=${name}]:checked`)?.value ?? "";
-const workflow = () => chosen("create", "workflow");
+const workflow = () => (view === "demos" ? chosen("create", "workflow") : "question");
 function syncForm() {
     const kind = workflow();
     const risk = kind === "risk";
     const question = kind === "question";
     el("question-fields").hidden = !question;
+    el("demo-fields").hidden = question;
     el("repair-fields").hidden = kind !== "repair";
     el("risk-fields").hidden = !risk;
     field("repo-url").required = field("question").required = question;
     field("objective").required = kind === "repair";
-    const limits = question ? QUESTION_LIMITS : LIMITS;
-    el("limits").textContent = "Limits: " + limits.max_duration_seconds / 60 + " minutes, " + limits.max_retries + " retries, " + limits.max_tool_calls + " tool and model calls.";
     el("risk-signal").textContent = riskCases.find(item => item.id === field("risk-case").value)?.signal ?? "";
     button("submit").disabled = !question && (risk ? !riskCases.length : !el("repository").options.length);
 }
@@ -266,6 +373,7 @@ function submission() {
             repository_url: field("repo-url").value,
             question: field("question").value,
             limits: QUESTION_LIMITS,
+            agent_ids: chosenAgents(),
         });
     }
     if (kind === "risk") {
@@ -293,15 +401,23 @@ function options(id, items, first) {
     }));
 }
 function showRuntime(runtime) {
-    const where = runtime.model_is_local ? " (on this computer)" : runtime.source_may_leave_machine ? " (hosted, may receive source)" : " (hosted, never sees source)";
-    const model = runtime.model_provider === "none" ? "no AI model, rule-based agents only" : runtime.model_provider + " " + runtime.model_name + where;
-    const router = runtime.router_ready ? "fine-tuned adapter" : runtime.router_configured ? "keyword rules (adapter offline)" : "keyword rules";
-    el("runtime").textContent = "Model: " + model + " · Risk routing: " + router;
+    const none = runtime.model_provider === "none";
+    facts("runtime", [
+        ["AI model", none ? "None, rule-based agents only" : runtime.model_name],
+        ...(none ? [] : [["Runs on", runtime.model_is_local ? "This computer" : runtime.model_provider]]),
+        ["Repository code", none || runtime.model_is_local ? "Stays on this computer" : runtime.source_may_leave_machine ? "Sent to " + runtime.model_provider : "Never sent"],
+        ["Search", runtime.embedding_model ? "By meaning and words" : "By words"],
+        ...(runtime.router_configured
+            ? [["Risk routing", runtime.router_ready ? "Fine-tuned adapter" : "Rules (adapter offline)"]]
+            : []),
+    ]);
+    hasModel = runtime.model_provider !== "none";
 }
 function showRegistry(cards) {
     const group = (card) => CAPABILITY_GROUPS[card.capabilities[0]?.split(".")[0] ?? ""] ?? "Other";
     const order = Object.values(CAPABILITY_GROUPS);
-    const sorted = [...cards].sort((a, b) => order.indexOf(group(a)) - order.indexOf(group(b)) || (a.capabilities[0] ?? "").localeCompare(b.capabilities[0] ?? ""));
+    // People's own agents have their own list.
+    const sorted = cards.filter(card => !card.capabilities[0]?.startsWith("own.")).sort((a, b) => order.indexOf(group(a)) - order.indexOf(group(b)) || (a.capabilities[0] ?? "").localeCompare(b.capabilities[0] ?? ""));
     const rows = [];
     let heading = "";
     for (const card of sorted) {
@@ -309,17 +425,52 @@ function showRegistry(cards) {
             heading = group(card);
             const title = node("tr", "", "group");
             const cell = node("th", heading);
-            cell.colSpan = 4;
+            cell.colSpan = 3;
             title.append(cell);
             rows.push(title);
         }
         const row = node("tr");
         const mode = node("td");
         mode.append(modeBadge(card.execution_mode));
-        row.append(node("td", card.name), mode, node("td", card.capabilities.join(", ")), node("td", card.description));
+        row.append(node("td", card.name), mode, node("td", card.description));
         rows.push(row);
     }
     fill("registry", rows);
+}
+async function loadAgents() {
+    const [cards, own] = await Promise.all([api("/agents"), api("/own-agents")]);
+    // Replaced versions stay known, so an open run keeps their names.
+    for (const card of cards)
+        agents.set(card.id, card);
+    showRegistry(cards);
+    showOwnAgents(own, hasModel, startEditing, removeAgent);
+}
+function startEditing(agent) {
+    editing = agent;
+    fillForm(agent);
+    if (agent)
+        field("own-name").focus();
+}
+function removeAgent(agent) {
+    if (!confirm("Remove " + agent.name + "? Runs it worked on keep their record."))
+        return;
+    void guard(async () => {
+        await api("/own-agents/" + agent.id, { method: "DELETE" });
+        if (editing?.id === agent.id)
+            startEditing(null);
+        await loadAgents();
+        message(agent.name + " was removed.");
+    });
+}
+async function saveAgent() {
+    const values = formValues();
+    await api("/own-agents" + (editing ? "/" + editing.id : ""), {
+        method: editing ? "PUT" : "POST",
+        body: JSON.stringify(values),
+    });
+    startEditing(null);
+    await loadAgents();
+    message(values.name.trim() + " is ready. Tick it when you ask a question.");
 }
 async function authenticate(path) {
     if (!el("credentials").reportValidity())
@@ -339,6 +490,7 @@ el("create").onchange = event => {
         if (picked)
             field("objective").value = picked.objective;
     }
+    limitChoice();
     syncForm();
 };
 el("create").onsubmit = event => {
@@ -352,6 +504,14 @@ el("create").onsubmit = event => {
         await runs();
     }).finally(syncForm);
 };
+el("own-form").onsubmit = event => {
+    event.preventDefault();
+    button("own-save").disabled = true;
+    void guard(saveAgent).finally(() => {
+        button("own-save").disabled = false;
+    });
+};
+el("own-cancel").onclick = () => startEditing(null);
 el("review").onsubmit = event => {
     event.preventDefault();
     void change(() => post("/runs/" + selected + "/review", { decision: chosen("review", "decision"), comment: field("comment").value }), "Decision recorded.");
@@ -364,11 +524,25 @@ el("follow-up").onclick = () => void change(async () => {
     const run = await post("/runs/" + selected + "/follow-up");
     selectRun(run.id);
 }, "Follow-up swarm queued.");
-el("back").onclick = () => {
-    selectRun(null);
-    void guard(runs);
+el("nav").onclick = event => {
+    const next = event.target.dataset.view;
+    if (next)
+        show(next);
+};
+el("graph").onclick = () => {
+    el("steps").open = true;
+};
+el("again").onclick = () => {
+    const run = current;
+    show("ask");
+    if (!run)
+        return;
+    field("repo-url").value = run.options.repository_url ?? "";
+    field("question").value = run.objective;
+    field("question").focus();
 };
 el("refresh").onclick = () => void guard(async () => {
+    message("");
     await runs();
     await details();
     showRuntime(await api("/runtime"));
@@ -390,36 +564,38 @@ async function start() {
     el("account").hidden = !identity.username;
     el("who").textContent = identity.username ?? "";
     if (signedOut) {
-        el("runtime").textContent = "";
+        el("workspace").hidden = true;
         return;
     }
-    const [repositories, runtime, cards, repair, risk] = await Promise.all([
+    const [repositories, runtime, repair, risk] = await Promise.all([
         api("/repositories"),
         api("/runtime"),
-        api("/agents"),
         api("/repair-cases"),
         api("/risk-cases"),
     ]);
     repairCases = repair;
     riskCases = risk;
-    for (const card of cards)
-        agents.set(card.id, card);
     showRuntime(runtime);
+    await loadAgents();
     options("repository", repositories.map(item => [item.id, item.display_name]));
     options("repair-case", repair.map(item => [item.id, item.title + (item.is_local_project ? " (your project)" : "")]), "Match from my objective");
     options("risk-case", risk.map(item => [item.id, item.title]));
-    showRegistry(cards);
     syncForm();
-    if (!repositories.length)
-        message("No repository is enrolled. Run the seed command from the README first.");
+    el("repair-hint").hidden = repositories.length > 0;
+    drawSwarm(el("swarm"));
     await runs();
 }
 void guard(start);
 window.setInterval(() => {
-    if (polling || document.hidden || mutating || !selected || !live)
+    if (polling || document.hidden || mutating)
+        return;
+    // The open run, or the list while something in it is still moving.
+    const active = recent.some(run => run.status === "queued" || ACTIVE.has(run.status));
+    const work = selected ? (live ? details : null) : active ? runs : null;
+    if (!work)
         return;
     polling = true;
-    void guard(details).finally(() => {
+    void guard(work).finally(() => {
         polling = false;
     });
 }, 5000);

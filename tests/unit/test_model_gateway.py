@@ -249,3 +249,10 @@ def test_the_local_model_is_forced_to_pick_an_offered_tool() -> None:
         OllamaModel("http://127.0.0.1:1/v1", "m").complete(
             system="s", user="u", schema=Turn, max_tokens=50
         )
+
+
+def test_a_copied_instruction_is_not_an_answer() -> None:
+    copied = '{"tool":"search","arguments":{"text":"a word"}}'
+    with ollama_service(copied, []) as url:
+        reply = OllamaModel(url, "m").complete(system="s", user="u", schema=Turn, max_tokens=50)
+    assert reply.value.arguments == {"text": ""}

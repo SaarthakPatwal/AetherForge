@@ -44,6 +44,8 @@ class RuntimeResponse(BaseModel):
     model_provider: str
     model_name: str
     model_is_local: bool
+    # Empty when agents search by words only.
+    embedding_model: str
     source_may_leave_machine: bool
     router_configured: bool
     router_ready: bool

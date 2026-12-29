@@ -2,17 +2,24 @@
 
 import argparse
 import logging
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import partial
+from typing import cast
 from uuid import UUID
 
 from aetherforge_core.domain.run_limits import RunLimits
+from aetherforge_core.domain.task_plan import TaskPlan
+from aetherforge_core.repair.cases import read_source
 from aetherforge_core.risk.agents import RISK_SCOPE
 from aetherforge_core.risk.routing import KeywordRouter, TeamRouter
 from aetherforge_core.risk.workflow import investigate, staff
 from aetherforge_core.swarm.contracts import (
+    Checkpoint,
     StructuredModel,
     SwarmAgent,
     SwarmOutcome,
@@ -24,18 +31,20 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from aetherforge_api.catalog import ROOT, approved_repair_cases, bundled_risk_cases
+from aetherforge_api.checkpoint_store import load_checkpoint
 from aetherforge_api.database import SessionLocal
 from aetherforge_api.local_projects import LocalProjectReader
+from aetherforge_api.meaning import Search, WordSearch, search_builder
 from aetherforge_api.model_gateway import AdapterRouter, build_model
 from aetherforge_api.models import RepositoryRecord, RunRecord
+from aetherforge_api.own_agents import QUESTION_SCOPE, chosen_agents
+from aetherforge_api.question_agents import RECRUITABLE as QUESTION_RECRUITABLE
 from aetherforge_api.question_agents import (
-    QUESTION_SCOPE,
     choose_specialists,
     plan_question,
     question_agents,
     question_report,
 )
-from aetherforge_api.question_agents import RECRUITABLE as QUESTION_RECRUITABLE
 from aetherforge_api.registry import available_agent_ids, completion_rates
 from aetherforge_api.repair_agents import (
     RECRUITABLE,
@@ -57,7 +66,13 @@ from aetherforge_api.repository_inspection import (
 )
 from aetherforge_api.run_journal import PostgresJournal
 from aetherforge_api.run_store import claim_next_queued_run
-from aetherforge_api.runtime_limits import expire_worker_run, recover_overdue_worker_run
+from aetherforge_api.runtime_limits import (
+    HEARTBEAT_SECONDS,
+    beat,
+    expire_worker_run,
+    recover_interrupted_run,
+    release_run,
+)
 from aetherforge_api.settings import Settings, settings
 
 logger = logging.getLogger(__name__)
@@ -77,6 +92,11 @@ class ClaimedRun:
     source_type: str
     provider_repo_id: str
     ref: str
+    worker_token: UUID | None
+    seconds_left: float
+    base_revision: str | None
+    # Set when an earlier worker was interrupted after it had made a plan.
+    saved: Checkpoint | None
 
     def option(self, name: str) -> str | None:
         value = self.options.get(name)
@@ -98,7 +118,11 @@ class RunWorker:
         clock: Callable[[], float] = time.monotonic,
         max_parallel: int = 1,
         fetch: Fetch = http_fetch,
+        heartbeat_seconds: float | None = None,
+        search: Callable[[dict[str, str]], Search] = WordSearch,
     ) -> None:
+        self._search = search
+        self._heartbeat_seconds = heartbeat_seconds
         self._fetch = fetch
         self._max_parallel = max_parallel
         self._session_factory = session_factory
@@ -110,57 +134,46 @@ class RunWorker:
         self._clock = clock
 
     def run_once(self) -> bool:
-        """Process one queued run; return false when the queue is empty."""
+        """Continue one interrupted run or start a queued one; false when there is neither."""
         with self._session_factory.begin() as session:
-            if recover_overdue_worker_run(session, owner_id=self._owner_id):
+            record = recover_interrupted_run(session, owner_id=self._owner_id)
+            if record is not None and record.status == "failed":
                 return True
-        run = self._claim()
-        if run is None:
-            return False
-        deadline = self._clock() + run.limits.max_duration_seconds
-        journal = PostgresJournal(self._session_factory, owner_id=run.owner_id, run_id=run.id)
+            if record is None:
+                record = claim_next_queued_run(session, owner_id=self._owner_id)
+            if record is None:
+                return False
+            run = _claimed(session, record)
+        deadline = self._clock() + run.seconds_left
+        journal = PostgresJournal(
+            self._session_factory,
+            owner_id=run.owner_id,
+            run_id=run.id,
+            worker_token=run.worker_token,
+        )
         try:
-            if run.workflow == "question":
-                self._answer(run, journal, deadline)
-            elif run.workflow == "risk":
-                self._investigate(run, journal, deadline)
-            else:
-                self._repair(run, journal, deadline)
+            with self._heartbeat(run):
+                if run.workflow == "question":
+                    self._answer(run, journal, deadline)
+                elif run.workflow == "risk":
+                    self._investigate(run, journal, deadline)
+                else:
+                    self._repair(run, journal, deadline)
         except SwarmStopped:
             # Either a person cancelled the run, or its time ran out.
             if self._clock() >= deadline:
                 with self._session_factory.begin() as session:
                     expire_worker_run(session, owner_id=run.owner_id, run_id=run.id)
             logger.info("Run %s stopped early", run.id)
+        except KeyboardInterrupt:
+            if run.worker_token is not None:
+                with self._session_factory.begin() as session:
+                    release_run(session, run_id=run.id, token=run.worker_token)
+            raise
         except Exception as error:
             logger.error("Run %s failed (%s)", run.id, type(error).__name__)
             self._abandon(journal)
         return True
-
-    def _claim(self) -> ClaimedRun | None:
-        with self._session_factory.begin() as session:
-            run = claim_next_queued_run(session, owner_id=self._owner_id)
-            if run is None:
-                return None
-            repository = session.scalar(
-                select(RepositoryRecord).where(
-                    RepositoryRecord.id == run.repository_id,
-                    RepositoryRecord.owner_id == run.owner_id,
-                    RepositoryRecord.status == "active",
-                )
-            )
-            return ClaimedRun(
-                id=run.id,
-                owner_id=run.owner_id,
-                objective_id=run.objective_id,
-                objective=run.objective,
-                workflow=run.workflow,
-                limits=RunLimits(run.max_duration_seconds, run.max_retries, run.max_tool_calls),
-                options=dict(run.options),
-                source_type=repository.source_type if repository else "",
-                provider_repo_id=repository.provider_repo_id if repository else "",
-                ref=_ref(run, repository),
-            )
 
     def _investigate(self, run: ClaimedRun, journal: PostgresJournal, deadline: float) -> None:
         case_id = run.option("case_id")
@@ -171,7 +184,7 @@ class RunWorker:
         report, outcome = investigate(
             case,
             objective_id=run.objective_id,
-            registry=self._registry(agents, RISK_SCOPE),
+            registry=self._registry(agents, RISK_SCOPE, run.owner_id),
             journal=journal,
             router=self._router,
             limits=run.limits,
@@ -179,6 +192,7 @@ class RunWorker:
             clock=self._clock,
             deadline=deadline,
             max_parallel=self._max_parallel,
+            saved=run.saved,
         )
         journal.finish(outcome.status, {**report.model_dump(), "team": _team(outcome)})
 
@@ -192,16 +206,28 @@ class RunWorker:
             )
             model = None
         try:
-            snapshot = fetch_snapshot(run.option("repository_url") or "", self._fetch)
+            snapshot = fetch_snapshot(
+                run.option("repository_url") or "",
+                self._fetch,
+                # The rest of the answer must be about the code that was already read.
+                commit=run.base_revision if run.saved else None,
+            )
         except RepositoryError as error:
             journal.event("repository.unavailable", str(error))
             journal.finish("needs_investigation", {"issues": [str(error)]})
             return
         note = run.option("reviewer_note")
         objective = f"{run.objective} Reviewer feedback: {note}" if note else run.objective
-        specialists = choose_specialists(objective, model, journal)
+        wanted = tuple(cast(list[str], run.options.get("agent_ids", [])))
+        with self._session_factory.begin() as session:
+            own = chosen_agents(session, owner_id=run.owner_id, wanted=wanted)
+        search = self._search(snapshot.files)
         engine = SwarmEngine(
-            self._registry(question_agents(snapshot, model, self._fetch), QUESTION_SCOPE),
+            self._registry(
+                question_agents(snapshot, model, self._fetch, search, own),
+                QUESTION_SCOPE,
+                run.owner_id,
+            ),
             journal,
             run.limits,
             recruitable=QUESTION_RECRUITABLE,
@@ -209,7 +235,16 @@ class RunWorker:
             deadline=deadline,
             max_parallel=self._max_parallel,
         )
-        outcome = engine.run(objective=objective, plan=plan_question(run.objective_id, specialists))
+
+        def plan() -> TaskPlan:
+            specialists = choose_specialists(objective, model, journal)
+            if len(own) < len(wanted):
+                journal.event("team.reduced", "One of your agents no longer exists.")
+            if own and model is None:
+                journal.event("team.reduced", "Your own agents need an AI model, so they rest.")
+            return plan_question(run.objective_id, specialists, own if model else ())
+
+        outcome = _drive(engine, run, objective, plan)
         report = question_report(snapshot, outcome)
         if getattr(model, "rate_limited", False):
             limit = (
@@ -228,7 +263,20 @@ class RunWorker:
                 "will do the source work.",
             )
         source_model = model if model is not None and model.may_receive_source else None
-        case = choose_case(run.objective, cases, run.option("case_id"), model, journal)
+        inspection = (
+            next(
+                (item.finding for item in run.saved.findings if item.finding.kind == "evidence"),
+                None,
+            )
+            if run.saved
+            else None
+        )
+        if inspection is not None:
+            # The rest of the repair must be about the file that was already inspected.
+            target = inspection.data.get("target")
+            case = next((item for item in cases if item.target == target), None)
+        else:
+            case = choose_case(run.objective, cases, run.option("case_id"), model, journal)
         reader: RepositoryReader
         if case is not None and case.project is not None:
             reader = LocalProjectReader(case)
@@ -252,18 +300,21 @@ class RunWorker:
 
         root = case.root(ROOT) if case else ROOT
         workspace = RepairWorkspace(root, case, inspect, self._verifier)
+        if inspection is not None and case is not None:
+            workspace.source = read_source(root, case.target)
+            workspace.revision = run.base_revision or ""
         note = run.option("reviewer_note")
         objective = f"{run.objective} Reviewer feedback: {note}" if note else run.objective
         engine = SwarmEngine(
-            self._registry(repair_agents(workspace, source_model), REPAIR_SCOPE),
+            self._registry(repair_agents(workspace, source_model), REPAIR_SCOPE, run.owner_id),
             journal,
             run.limits,
             recruitable=RECRUITABLE,
             clock=self._clock,
             deadline=deadline,
         )
-        outcome = engine.run(
-            objective=objective, plan=plan_repair(run.objective_id, objective, case)
+        outcome = _drive(
+            engine, run, objective, lambda: plan_repair(run.objective_id, objective, case)
         )
         review = outcome.latest("python.review")
         journal.finish(
@@ -279,16 +330,45 @@ class RunWorker:
             },
         )
 
-    def _registry(self, agents: tuple[SwarmAgent, ...], scope: str) -> SwarmRegistry:
+    def _registry(
+        self, agents: tuple[SwarmAgent, ...], scope: str, owner_id: UUID
+    ) -> SwarmRegistry:
         """Combine executable agents with the database's availability and track record."""
         with self._session_factory.begin() as session:
-            allowed = available_agent_ids(session, scope=scope)
+            allowed = available_agent_ids(session, scope=scope, owner_id=owner_id)
             rates = completion_rates(session)
         return SwarmRegistry(
             agents,
             reliability=lambda card: rates.get(card.id),
             is_available=lambda card: card.id in allowed and scope in card.authorization_scopes,
         )
+
+    @contextmanager
+    def _heartbeat(self, run: ClaimedRun) -> Generator[None]:
+        """Show other workers that this one is alive, even during a long model call."""
+        seconds, token = self._heartbeat_seconds, run.worker_token
+        if seconds is None or token is None:
+            yield
+            return
+        finished = threading.Event()
+
+        def keep_beating() -> None:
+            while not finished.wait(seconds):
+                try:
+                    with self._session_factory.begin() as session:
+                        if not beat(session, run_id=run.id, token=token):
+                            return
+                except Exception as error:
+                    # The database may be back at the next beat.
+                    logger.warning("A heartbeat failed (%s)", type(error).__name__)
+
+        thread = threading.Thread(target=keep_beating, name="heartbeat", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            finished.set()
+            thread.join()
 
     @staticmethod
     def _abandon(journal: PostgresJournal) -> None:
@@ -299,6 +379,44 @@ class RunWorker:
             )
         except SwarmStopped:
             logger.info("The run had already ended")
+
+
+def _claimed(session: Session, run: RunRecord) -> ClaimedRun:
+    repository = session.scalar(
+        select(RepositoryRecord).where(
+            RepositoryRecord.id == run.repository_id,
+            RepositoryRecord.owner_id == run.owner_id,
+            RepositoryRecord.status == "active",
+        )
+    )
+    deadline = run.worker_deadline_at
+    if deadline is None:
+        raise RuntimeError("A claimed run must have a deadline.")
+    return ClaimedRun(
+        id=run.id,
+        owner_id=run.owner_id,
+        objective_id=run.objective_id,
+        objective=run.objective,
+        workflow=run.workflow,
+        limits=RunLimits(run.max_duration_seconds, run.max_retries, run.max_tool_calls),
+        options=dict(run.options),
+        source_type=repository.source_type if repository else "",
+        provider_repo_id=repository.provider_repo_id if repository else "",
+        ref=_ref(run, repository),
+        worker_token=run.worker_token,
+        seconds_left=(deadline - datetime.now(UTC)).total_seconds(),
+        base_revision=run.base_revision,
+        saved=load_checkpoint(session, run),
+    )
+
+
+def _drive(
+    engine: SwarmEngine, run: ClaimedRun, objective: str, plan: Callable[[], TaskPlan]
+) -> SwarmOutcome:
+    """Continue from the saved results, or plan and start."""
+    if run.saved is not None:
+        return engine.resume(objective=objective, saved=run.saved)
+    return engine.run(objective=objective, plan=plan())
 
 
 def _ref(run: RunRecord, repository: RepositoryRecord | None) -> str:
@@ -326,6 +444,8 @@ def build_worker(config: Settings) -> RunWorker:
         router=AdapterRouter(config.router_url) if config.router_url else None,
         verifier=runner_verifier(config.fixed_runner_url) if config.fixed_runner_url else None,
         # One local model answers one request at a time, so it gains nothing from more.
+        heartbeat_seconds=HEARTBEAT_SECONDS,
+        search=search_builder(config, SessionLocal),
         max_parallel=1 if config.model_provider == "ollama" else config.parallel_agents,
     )
 

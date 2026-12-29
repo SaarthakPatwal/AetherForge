@@ -12,13 +12,39 @@ const STATES: Record<string, [string, string]> = {
   blocked: ["Blocked", "bad"],
   cancelled: ["Cancelled", ""],
 };
+/** Tasks that the swarm added to its own plan while it was working. */
+export const AGAIN = /^Follow-up work: /;
+const AGAIN_TITLES: Record<string, string> = {
+  "repo.search": "Look for more code",
+  "repo.diagnose": "Explain again",
+  "repo.challenge": "Challenge again",
+  "python.repair": "Repair again",
+  "python.test": "Test again",
+  "python.review": "Review again",
+  "risk.graph": "Trace the connections",
+  "risk.analyze": "Consolidate again",
+  "risk.challenge": "Challenge again",
+};
 
-function agentLine(assignment: Assignment, agent: AgentCard | undefined): HTMLParagraphElement {
+export function titleOf(task: Task): string {
+  const capability = task.title.replace(AGAIN, "");
+  return AGAIN.test(task.title) ? (AGAIN_TITLES[capability] ?? "Extra work: " + capability) : task.title;
+}
+
+export function stateOf(task: Task): [string, string] {
+  if (task.optional && task.status === "failed") return ["Skipped", "skipped"];
+  return STATES[task.status] ?? [task.status, ""];
+}
+
+function agentLine(task: Task, assignment: Assignment, agent: AgentCard | undefined): HTMLParagraphElement {
   const replaced = assignment.status === "failed";
   const line = node("p", "", replaced ? "agent replaced" : "agent");
   line.append(node("span", (agent?.name ?? "Retired agent") + " ", "name"));
   if (agent) line.append(modeBadge(agent.execution_mode));
   if (replaced) line.append(node("span", " failed and was replaced or stopped", "bad"));
+  if (assignment.status === "cancelled" && task.status !== "cancelled") {
+    line.append(node("span", " was interrupted; the task started again", "muted"));
+  }
   return line;
 }
 
@@ -31,14 +57,15 @@ export function teamCards(
   const started = (task: Task) => task.assignments[0]?.assigned_at ?? "9";
   const ordered = [...tasks].sort((a, b) => started(a).localeCompare(started(b)));
   return ordered.map((task, index) => {
-    const [label, tone] = STATES[task.status] ?? [task.status, ""];
-    const card = node("li", "", "card " + task.status);
+    const [label, tone] = stateOf(task);
+    const card = node("li", "", "card " + (tone === "skipped" ? tone : task.status));
+    card.id = "task-" + task.id;
     const head = node("div", "", "card-head");
-    head.append(node("span", String(index + 1), "step"), node("strong", task.title));
+    head.append(node("span", String(index + 1), "step"), node("strong", titleOf(task)));
     head.append(node("span", label, "pill " + tone));
     card.append(head);
     for (const assignment of task.assignments) {
-      card.append(agentLine(assignment, agents.get(assignment.agent_id)));
+      card.append(agentLine(task, assignment, agents.get(assignment.agent_id)));
     }
     const finding = findings.filter(item => item.task_id === task.id).at(-1);
     if (finding) card.append(node("p", finding.summary, "found"));

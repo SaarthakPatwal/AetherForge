@@ -7,6 +7,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    ForeignKey,
     String,
     Text,
     UniqueConstraint,
@@ -25,7 +26,17 @@ class AgentCardRecord(Base):
     __tablename__ = "agent_cards"
     __table_args__ = (
         UniqueConstraint("id", "version", name="uq_agent_cards_id_version"),
-        UniqueConstraint("name", "version", name="uq_agent_cards_name_version"),
+        UniqueConstraint(
+            "owner_id",
+            "name",
+            "version",
+            name="uq_agent_cards_owner_name_version",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint(
+            "(owner_id IS NULL) = (instructions IS NULL)",
+            name="ck_agent_cards_owned_has_instructions",
+        ),
         CheckConstraint(
             "execution_mode IN ('model', 'rules', 'tool')", name="ck_agent_cards_execution_mode"
         ),
@@ -34,6 +45,11 @@ class AgentCardRecord(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    # Set only for an agent that a person created; built-in agents belong to everyone.
+    owner_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", name="fk_agent_cards_owner", ondelete="RESTRICT")
+    )
+    instructions: Mapped[str | None] = mapped_column(Text)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     version: Mapped[str] = mapped_column(String(64), nullable=False)
     capabilities: Mapped[list[str]] = mapped_column(JSONB, nullable=False)

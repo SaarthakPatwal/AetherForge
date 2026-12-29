@@ -3,6 +3,7 @@
 from aetherforge_api.models.agent_call import AgentCallRecord
 from aetherforge_api.models.agent_card import AgentCardRecord
 from aetherforge_api.models.automated_review import AutomatedReviewRecord
+from aetherforge_api.models.embedding import EmbeddingRecord
 from aetherforge_api.models.evidence import EvidenceRecord
 from aetherforge_api.models.finding import FindingRecord
 from aetherforge_api.models.patch_proposal import PatchProposalRecord
@@ -20,6 +21,7 @@ __all__ = [
     "AgentCallRecord",
     "AgentCardRecord",
     "AutomatedReviewRecord",
+    "EmbeddingRecord",
     "EvidenceRecord",
     "FindingRecord",
     "PatchProposalRecord",

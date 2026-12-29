@@ -1,6 +1,7 @@
 """Transaction-neutral operations for planning and assigning run tasks."""
 
 from collections import defaultdict
+from datetime import UTC, datetime
 from uuid import UUID
 
 from aetherforge_core.domain.task import Task
@@ -44,6 +45,9 @@ def create_task(
         required_capabilities=list(task.required_capabilities),
         status="pending",
         attempt_count=0,
+        optional=task.optional,
+        # Tasks of one plan share a transaction, whose own clock would not keep their order.
+        created_at=datetime.now(UTC),
     )
     session.add(record)
     session.flush()
@@ -143,7 +147,7 @@ def assign_task_to_agent(
             AgentCardRecord.availability == "available",
         )
     )
-    if agent is None:
+    if agent is None or agent.owner_id not in {None, owner_id}:
         raise ValueError("Available agent version not found.")
     if not set(task.required_capabilities).issubset(agent.capabilities):
         raise ValueError("Agent does not satisfy the task's required capabilities.")
@@ -154,6 +158,8 @@ def assign_task_to_agent(
         task_id=task.id,
         agent_id=agent.id,
         agent_version=agent.version,
+        # A replacement must always sort after the agent it replaced.
+        assigned_at=datetime.now(UTC),
         status="assigned",
         selection_reason=selection_reason,
     )

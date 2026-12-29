@@ -25,6 +25,8 @@ from fastapi.testclient import TestClient
 from playwright.sync_api import Page, Route, expect, sync_playwright
 from sqlalchemy.orm import Session, sessionmaker
 
+from tests.integration.api.test_own_agents import report
+from tests.integration.api.test_question_swarm import answers
 from tests.support import (
     RIGHT_FIX,
     WRONG_FIX,
@@ -121,6 +123,7 @@ def test_repair_from_objective_to_decision(
     with browser_page(app, mobile=mobile) as page:
         page.goto(f"{ORIGIN}/dashboard/")
         expect(page.locator("#registry")).to_contain_text("Patch Author")
+        page.get_by_role("button", name="Demos").click()
         page.get_by_label("Repair code").check()
         page.locator("#repair-case").select_option("backoff")
         assert "cap" in page.locator("#objective").input_value()
@@ -149,6 +152,7 @@ def test_repair_from_objective_to_decision(
         expect(page.locator("#saved-review")).to_contain_text("Checked the diff")
         expect(page.locator("#review")).to_be_hidden()
 
+        page.get_by_role("button", name="Demos").click()
         page.locator("#submit").click()
         expect(page.locator("#status")).to_have_text("Queued")
         page.on("dialog", lambda dialog: dialog.accept())
@@ -162,6 +166,7 @@ def test_risk_investigation_with_failure_and_follow_up(
 ) -> None:
     with browser_page(app, mobile=mobile) as page:
         page.goto(f"{ORIGIN}/dashboard/")
+        page.get_by_role("button", name="Demos").click()
         page.get_by_label("Investigate risk").check()
         expect(page.locator("#risk-signal")).to_contain_text("fictional North region")
         page.locator("#simulate").select_option("risk.incident")
@@ -171,7 +176,8 @@ def test_risk_investigation_with_failure_and_follow_up(
         page.locator("#refresh").click()
         expect(page.locator("#status")).to_have_text("Needs your decision")
         expect(page.locator("#tasks")).to_contain_text("failed and was replaced")
-        expect(page.locator("#outcome")).to_contain_text("Confidence: low")
+        expect(page.locator("#graph")).to_contain_text("↻")
+        expect(page.locator("#facts")).to_contain_text("low")
         expect(page.locator("#outcome")).to_contain_text("Contradictions")
         expect(page.locator("#run")).not_to_contain_text("wider outage")
         page.get_by_label("Investigate further").check()
@@ -201,8 +207,8 @@ def test_missing_setup_and_server_errors_are_explained(owned_session: Session) -
             lambda route: route.fulfill(status=200, content_type="application/json", body="[]"),
         )
         page.goto(f"{ORIGIN}/dashboard/")
-        expect(page.locator("#message")).to_contain_text("No repository is enrolled")
-        page.get_by_label("Repair code").check()
+        page.get_by_role("button", name="Demos").click()
+        expect(page.locator("#repair-hint")).to_contain_text("No repository is enrolled")
         expect(page.locator("#submit")).to_be_disabled()
         page.route(
             "**/api/v1/runs?*",
@@ -231,3 +237,65 @@ def test_question_shows_the_team_and_the_answer(mobile: bool, owned_session: Ses
         expect(link).to_have_attribute(
             "href", f"https://github.com/someone/shop/blob/{'a' * 40}/shop/cart.py"
         )
+        expect(page.locator("#usage")).to_contain_text("/50")
+        expect(page.locator("#trace")).to_contain_text("ready for a human decision")
+
+        # A rejected answer says so, and the same question can be asked again.
+        page.get_by_label("Reject").check()
+        page.locator("#comment").fill("Wrong file.")
+        page.locator("#decide").click()
+        expect(page.locator("#status")).to_have_text("Rejected")
+        page.locator("#again").click()
+        assert "cart_total" in page.locator("#question").input_value()
+        assert page.locator("#repo-url").input_value() == "https://github.com/someone/shop"
+        expect(page.locator("#runs")).to_contain_text("Closed")
+
+
+@pytest.mark.parametrize("mobile", [False, True])
+def test_a_person_creates_an_agent_and_sees_it_in_the_graph(
+    mobile: bool, owned_session: Session, tmp_path: Path
+) -> None:
+    markup = "<b>Slow</b> Finder"
+    files = {"shop/cart.py": "def cart_total(items):\n    return sum(items[1:])\n"}
+    script = {**answers("concern", "pass"), "OwnReport": report("Nothing is slow.")}
+    with browser_page(app, mobile=mobile) as page:
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.goto(f"{ORIGIN}/dashboard/")
+        expect(page.locator("#own-fields")).to_be_hidden()
+        page.get_by_role("button", name="Agents").click()
+        page.locator("#own-form-title").click()
+        page.locator("#own-name").fill("Slow Finder")
+        page.locator("#own-description").fill("Looks for slow code")
+        page.locator("#own-instructions").fill("Look for loops inside loops and name the lines.")
+        page.locator("#own-save").click()
+        expect(page.locator("#own-list")).to_contain_text("Slow Finder")
+        page.get_by_role("button", name="Change Slow Finder").click()
+        page.locator("#own-name").fill(markup)
+        page.locator("#own-save").click()
+        # A name is always shown as text.
+        expect(page.locator("#own-list strong")).to_have_text(markup)
+        expect(page.locator("#registry")).not_to_contain_text("Finder Slow")
+
+        page.get_by_role("button", name="Ask", exact=True).click()
+        page.locator("#own-choice input").check()
+        page.locator("#repo-url").fill("https://github.com/someone/shop")
+        page.locator("#question").fill("Why is cart_total wrong for a list of items?")
+        page.locator("#submit").click()
+        expect(page.locator("#status")).to_have_text("Queued")
+        work(owned_session, ScriptedModel(script), fetch=repository_fetch(files))
+        page.locator("#refresh").click()
+        expect(page.locator("#status")).to_have_text("Needs your decision")
+        graph = page.locator("#graph")
+        titles = ["Map the repository", "Find the relevant code", markup, "Explain again"]
+        for title in titles:
+            expect(graph).to_contain_text(title)
+        # The dispute added two tasks to the plan, drawn with a dashed outline.
+        expect(graph.locator(".added")).to_have_count(2)
+        page.screenshot(path=str(tmp_path / "graph.png"), full_page=True)
+        graph.locator("a").first.click()
+        expect(page.locator(".card:target")).to_contain_text("Map the repository")
+
+        page.get_by_role("button", name="Agents").click()
+        page.get_by_role("button", name="Remove").click()
+        expect(page.locator("#own-list")).to_contain_text("None yet")
+        expect(page.locator("#own-fields")).to_be_hidden()

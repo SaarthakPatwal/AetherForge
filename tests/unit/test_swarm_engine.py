@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from uuid import UUID, uuid4
 
 import pytest
@@ -261,3 +262,18 @@ def test_a_parallel_failure_is_replaced_and_shared_expertise_is_recruited_once()
     assert outcome.replacements == 1 and outcome.recruitments == 1
     assert sorted(item.agent_name for item in outcome.findings) == ["A", "B", "C"]
     assert not any("Unmet" in issue for issue in outcome.issues)
+
+
+def test_an_optional_step_may_fail_without_ending_the_run() -> None:
+    def with_optional_middle() -> TaskPlan:
+        steps = plan("a", "b", "c")
+        first, middle, last = steps.tasks
+        return replace(steps, tasks=(first, replace(middle, optional=True), last))
+
+    agents = [Worker("A", "a"), Worker("B", "b", fail), Worker("C", "c")]
+    failed, _ = run(agents, with_optional_middle())
+    missing, _ = run([agents[0], agents[2]], with_optional_middle())
+    for outcome in (failed, missing):
+        assert outcome.status == "awaiting_review"
+        assert [item.agent_name for item in outcome.findings] == ["A", "C"]
+        assert "optional step 'Do b' was skipped" in outcome.issues[0]

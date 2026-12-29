@@ -44,6 +44,9 @@ export interface Run {
   objective: string;
   status: string;
   parent_run_id: string | null;
+  options: { repository_url?: string };
+  created_at: string;
+  ended_at: string | null;
   report: Report | null;
   max_tool_calls: number;
 }
@@ -58,7 +61,11 @@ export interface Assignment {
 export interface Task {
   id: string;
   title: string;
+  description: string;
+  required_capabilities: string[];
   status: string;
+  optional: boolean;
+  dependencies: string[];
   assignments: Assignment[];
 }
 
@@ -95,6 +102,7 @@ export interface RunEvent {
   sequence: number;
   event_type: string;
   summary: string;
+  occurred_at: string;
 }
 
 export interface Patch {
@@ -127,6 +135,16 @@ export interface AgentCard {
   execution_mode: Mode;
 }
 
+/** An agent this person created. */
+export interface OwnAgent {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  instructions: string;
+  may_search: boolean;
+}
+
 export interface Repository {
   id: string;
   display_name: string;
@@ -149,6 +167,7 @@ export interface Runtime {
   model_provider: string;
   model_name: string;
   model_is_local: boolean;
+  embedding_model: string;
   source_may_leave_machine: boolean;
   router_configured: boolean;
   router_ready: boolean;

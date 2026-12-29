@@ -85,10 +85,15 @@ def http_fetch(url: str, accept: str, limit: int, token: str = "") -> bytes:
     return body
 
 
-def fetch_snapshot(url: str, fetch: Fetch = http_fetch) -> RepoSnapshot:
+def fetch_snapshot(
+    url: str, fetch: Fetch = http_fetch, *, commit: str | None = None
+) -> RepoSnapshot:
+    """Read the latest commit, or the given one when a run is being continued."""
     owner, name = parse_repository_url(url)
     api = f"https://api.github.com/repos/{owner}/{name}"
-    sha = fetch(f"{api}/commits/HEAD", "application/vnd.github.sha", 100).decode().strip()
+    sha = commit or (
+        fetch(f"{api}/commits/HEAD", "application/vnd.github.sha", 100).decode().strip()
+    )
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise RepositoryError("GitHub did not return a commit for this repository.")
     archive = fetch(

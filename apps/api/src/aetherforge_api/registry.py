@@ -5,7 +5,7 @@ from typing import cast
 from uuid import UUID
 
 from aetherforge_core.domain.agent_card import AgentCard, ExecutionMode
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
 from aetherforge_api.models import (
@@ -44,31 +44,40 @@ def get_agent(session: Session, agent_id: UUID) -> AgentCard | None:
     record = session.get(AgentCardRecord, agent_id)
     if record is None:
         return None
-    return _to_domain(record)
+    return to_domain(record)
 
 
-def get_active_agent(session: Session, agent_id: UUID) -> AgentCard | None:
-    """Return an active agent card by identifier, or ``None`` if unavailable."""
+def get_active_agent(
+    session: Session, agent_id: UUID, *, owner_id: UUID | None = None
+) -> AgentCard | None:
+    """Return an active card, or ``None`` if it is unavailable or somebody else's."""
     record = session.get(AgentCardRecord, agent_id)
-    if record is None or not record.active:
+    if record is None or not record.active or record.owner_id not in {None, owner_id}:
         return None
-    return _to_domain(record)
+    return to_domain(record)
 
 
-def list_active_agents(session: Session) -> tuple[AgentCard, ...]:
-    """Return all active agent cards in stable name/version order."""
+def _visible_to(owner_id: UUID | None) -> ColumnElement[bool]:
+    """Built-in agents belong to everyone; other agents only to their creator."""
+    return or_(AgentCardRecord.owner_id.is_(None), AgentCardRecord.owner_id == owner_id)
+
+
+def list_active_agents(session: Session, *, owner_id: UUID | None = None) -> tuple[AgentCard, ...]:
+    """Return the active cards an owner may see, in stable name/version order."""
     statement = (
         select(AgentCardRecord)
-        .where(AgentCardRecord.active.is_(True))
+        .where(AgentCardRecord.active.is_(True), _visible_to(owner_id))
         .order_by(AgentCardRecord.name, AgentCardRecord.version)
     )
     records = session.scalars(statement).all()
-    return tuple(_to_domain(record) for record in records)
+    return tuple(to_domain(record) for record in records)
 
 
 def list_active_agents_for_capability(
     session: Session,
     capability: str,
+    *,
+    owner_id: UUID | None = None,
 ) -> tuple[AgentCard, ...]:
     """Return active agents that declare the requested capability."""
     if not capability.strip():
@@ -79,14 +88,15 @@ def list_active_agents_for_capability(
         .where(
             AgentCardRecord.active.is_(True),
             AgentCardRecord.capabilities.contains([capability]),
+            _visible_to(owner_id),
         )
         .order_by(AgentCardRecord.name, AgentCardRecord.version)
     )
     records = session.scalars(statement).all()
-    return tuple(_to_domain(record) for record in records)
+    return tuple(to_domain(record) for record in records)
 
 
-def available_agent_ids(session: Session, *, scope: str) -> frozenset[UUID]:
+def available_agent_ids(session: Session, *, scope: str, owner_id: UUID) -> frozenset[UUID]:
     """Return agents that are active, available, and authorized for a workflow."""
     return frozenset(
         session.scalars(
@@ -94,6 +104,7 @@ def available_agent_ids(session: Session, *, scope: str) -> frozenset[UUID]:
                 AgentCardRecord.active.is_(True),
                 AgentCardRecord.availability == "available",
                 AgentCardRecord.authorization_scopes.contains([scope]),
+                _visible_to(owner_id),
             )
         )
     )
@@ -144,7 +155,7 @@ def deactivate_agent(session: Session, agent_id: UUID) -> bool:
     return True
 
 
-def _to_domain(record: AgentCardRecord) -> AgentCard:
+def to_domain(record: AgentCardRecord) -> AgentCard:
     """Convert a persisted record to the framework-independent domain card."""
     return AgentCard(
         id=record.id,

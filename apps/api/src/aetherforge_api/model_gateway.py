@@ -6,14 +6,14 @@ agents depend on this gateway instead of on a provider.
 
 import json
 import urllib.request
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, Self, cast
 from urllib.parse import urlsplit
 
 from aetherforge_core.risk.routing import RoutingDecision
 from aetherforge_core.swarm.contracts import ModelReply, ModelUnavailable
 from openai import OpenAI, OpenAIError, RateLimitError
 from openai.types.chat import ChatCompletion
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from aetherforge_api.settings import Settings
 
@@ -73,6 +73,23 @@ class ToolTurn(BaseModel):
     tools: ClassVar[tuple[dict[str, Any], ...]] = ()
     tool: str
     arguments: dict[str, Any]
+
+    @model_validator(mode="after")
+    def drop_copied_instructions(self) -> Self:
+        """Small models sometimes copy an argument's description instead of filling it in."""
+        for tool in self.tools:
+            if tool["function"]["name"] != self.tool:
+                continue
+            for name, rule in tool["function"]["parameters"]["properties"].items():
+                given, asked = self.arguments.get(name), rule.get("description")
+                if asked and isinstance(given, str) and _plain(given) == _plain(asked):
+                    # An empty required answer is refused by the agent and asked for again.
+                    self.arguments[name] = ""
+        return self
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.lower().split()).strip(" .\"'")
 
 
 def function_tool(name: str, description: str, **properties: dict[str, Any]) -> dict[str, Any]:
