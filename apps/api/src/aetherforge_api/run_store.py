@@ -205,7 +205,14 @@ def claim_next_queued_run(
 
 
 def count_recent_runs(session: Session, *, owner_id: UUID) -> int:
-    """Count the runs an owner started in the last 24 hours."""
+    """Count the runs an owner started in the last 24 hours.
+
+    The owner's row stays locked until the caller commits, so runs submitted at the same
+    moment are counted one after another.
+    """
+    session.execute(
+        select(UserRecord.id).where(UserRecord.id == owner_id).with_for_update(key_share=True)
+    )
     since = datetime.now(UTC) - timedelta(days=1)
     return (
         session.scalar(

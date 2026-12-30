@@ -226,6 +226,13 @@ def test_question_shows_the_team_and_the_answer(mobile: bool, owned_session: Ses
         )
         expect(page.locator("#usage")).to_contain_text("/50")
         expect(page.locator("#trace")).to_contain_text("ready for a human decision")
+        # The answer suggests no change, so it must not claim that files need one.
+        expect(page.locator("#outcome")).to_contain_text("Relevant files")
+        # A page left open on a finished answer stays quiet, so the host can sleep.
+        asked: list[str] = []
+        page.on("request", lambda request: asked.append(request.url))
+        page.wait_for_timeout(6_000)
+        assert asked == []
 
         # A rejected answer says so, and the same question can be asked again.
         page.get_by_label("Reject").check()

@@ -101,11 +101,12 @@ def repair_answers(*sources: str) -> dict[str, list[Answer]]:
 
 
 def zipped(files: dict[str, str]) -> bytes:
-    """A GitHub-style archive: every file sits under one top folder."""
+    """A GitHub-style archive: one top folder, and the commit as its comment."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as bundle:
         for path, text in files.items():
             bundle.writestr(f"repo-main/{path}", text)
+        bundle.comment = b"a" * 40
     return buffer.getvalue()
 
 
@@ -115,8 +116,6 @@ def repository_fetch(files: dict[str, str], asked: list[str] | None = None) -> F
     def fetch(url: str, accept: str, limit: int) -> bytes:
         if asked is not None:
             asked.append(url)
-        if url.endswith("/commits/HEAD"):
-            return ("a" * 40).encode()
         if "codeload" in url:
             return zipped(files)
         commit = {"message": "Change the cart total", "author": {"date": "2026-01-01T00:00:00Z"}}

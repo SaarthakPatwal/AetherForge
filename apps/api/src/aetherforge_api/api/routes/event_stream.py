@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from aetherforge_api.accounts import current_subject
@@ -45,28 +46,29 @@ async def stream_run_events(
 ) -> StreamingResponse:
     """Stream ordered events; each poll opens a short database session."""
     cursor = stream_cursor(after_sequence, request.headers.get("last-event-id"))
-    with SessionLocal() as session:
-        owner_id = get_active_owner_id(session, current_subject())
-        if (
-            owner_id is None
-            or read_event_page(
-                session, owner_id=owner_id, run_id=run_id, after_sequence=cursor, limit=1
+    subject = current_subject()
+
+    def read_page() -> list[RunEventResponse] | None:
+        with SessionLocal() as session:
+            owner_id = get_active_owner_id(session, subject)
+            if owner_id is None:
+                return None
+            page = read_event_page(
+                session, owner_id=owner_id, run_id=run_id, after_sequence=cursor, limit=100
             )
-            is None
-        ):
-            raise HTTPException(status_code=404, detail="Run not found.")
+            return None if page is None else [RunEventResponse.model_validate(row) for row in page]
+
+    # In a thread, so a slow database does not hold up everybody else's requests.
+    if await run_in_threadpool(read_page) is None:
+        raise HTTPException(status_code=404, detail="Run not found.")
 
     async def generate() -> AsyncIterator[str]:
         nonlocal cursor
         yield "retry: 3000\n\n"
         while not await request.is_disconnected():
-            with SessionLocal() as session:
-                page = read_event_page(
-                    session, owner_id=owner_id, run_id=run_id, after_sequence=cursor, limit=100
-                )
-                if page is None:
-                    break
-                events = [RunEventResponse.model_validate(item) for item in page]
+            events = await run_in_threadpool(read_page)
+            if events is None:
+                break
             for event in events:
                 yield event_frame(event)
                 cursor = event.sequence

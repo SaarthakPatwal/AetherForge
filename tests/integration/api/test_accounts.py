@@ -1,16 +1,19 @@
 """Accounts keep each person's runs private and keep strangers out."""
 
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import Any
 from urllib.request import Request
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from aetherforge_api import worker_trigger
 from aetherforge_api.accounts import SESSION_COOKIE, issue_session, read_session
+from aetherforge_api.models import RunRecord
 from aetherforge_api.settings import Settings, settings
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
+from sqlalchemy.orm import Session
 
 PASSWORD = "correct horse battery"
 LIMITS = {"max_duration_seconds": 300, "max_retries": 3, "max_tool_calls": 30}
@@ -154,6 +157,39 @@ def test_a_run_is_kept_when_azure_cannot_start_the_job(
         monkeypatch.setenv("IDENTITY_HEADER", "platform-secret")
     sign_up(client, new_name())
     assert start_run(client).status_code == 201
+
+
+def test_opening_a_run_that_was_left_behind_starts_another_worker(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: list[str] = []
+    monkeypatch.setattr(settings, "worker_job_id", JOB)
+    monkeypatch.setattr(worker_trigger, "_start_azure_job", started.append)
+    monkeypatch.setattr(worker_trigger, "_last_restart", None)
+    sign_up(client, new_name())
+    run_id = start_run(client).json()["id"]
+    page = f"/api/v1/runs/{run_id}"
+    assert client.get(page).status_code == 200 and started == [JOB]
+
+    # Azure never started the job.
+    run = db_session.get_one(RunRecord, UUID(run_id))
+    run.created_at = datetime.now(UTC) - timedelta(minutes=5)
+    db_session.flush()
+    client.get(page)
+    # An open page asks every few seconds; one attempt is enough for now.
+    client.get(page)
+    assert started == [JOB, JOB]
+
+    # Azure stopped the job in the middle of the run.
+    monkeypatch.setattr(worker_trigger, "_last_restart", None)
+    run.status, run.worker_seen_at = "executing", datetime.now(UTC)
+    db_session.flush()
+    client.get(page)
+    assert len(started) == 2
+    run.worker_seen_at = datetime.now(UTC) - timedelta(minutes=5)
+    db_session.flush()
+    client.get(page)
+    assert len(started) == 3
 
 
 def test_a_job_id_cannot_point_somewhere_else() -> None:

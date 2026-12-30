@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import time
 import urllib.request
 from typing import Any
 
@@ -11,6 +12,8 @@ from aetherforge_api.settings import settings
 logger = logging.getLogger(__name__)
 _AZURE = "https://management.azure.com"
 _JOBS_API = "2025-01-01"
+_SECONDS_BETWEEN_RESTARTS = 180.0
+_last_restart: float | None = None
 
 
 def start_hosted_worker() -> None:
@@ -22,6 +25,16 @@ def start_hosted_worker() -> None:
     except (OSError, ValueError, KeyError) as error:
         # The error type only: provider responses must never reach logs with the token.
         logger.warning("The hosted worker was not started (%s)", type(error).__name__)
+
+
+def restart_hosted_worker() -> None:
+    """Start another worker for a run that was left behind, but not at every look at it."""
+    global _last_restart
+    now = time.monotonic()
+    if _last_restart is not None and now - _last_restart < _SECONDS_BETWEEN_RESTARTS:
+        return
+    _last_restart = now
+    start_hosted_worker()
 
 
 def _start_azure_job(job_id: str) -> None:

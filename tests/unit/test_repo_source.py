@@ -1,12 +1,15 @@
 """The repository reader accepts only GitHub links and keeps everything in memory."""
 
 import io
+import json
 import zipfile
 
 import pytest
 from aetherforge_api.repo_source import (
     RepositoryError,
+    RepoSnapshot,
     best_start,
+    fetch_history,
     fetch_snapshot,
     github_request,
     keywords,
@@ -68,7 +71,26 @@ def test_a_snapshot_is_pinned_to_one_commit() -> None:
     fetch = repository_fetch({"a.py": "x = 1\n"}, asked)
     snapshot = fetch_snapshot("https://github.com/o/n", fetch)
     assert snapshot.sha == "a" * 40 and snapshot.files == {"a.py": "x = 1\n"}
+    # The archive names its own commit, so GitHub's limited API is not needed to start.
+    assert asked == ["https://codeload.github.com/o/n/zip/HEAD"]
+    fetch_snapshot("https://github.com/o/n", fetch, commit="a" * 40)
     assert asked[-1].endswith("/zip/" + "a" * 40)
+
+
+def test_a_commit_without_a_title_or_an_author_is_still_listed() -> None:
+    commit = {"sha": "b" * 40, "commit": {"message": "", "author": None}}
+
+    def fetch(url: str, accept: str, limit: int) -> bytes:
+        return json.dumps([commit]).encode()
+
+    snapshot = RepoSnapshot("o", "n", "a" * 40, {})
+    assert fetch_history(snapshot, fetch) == [f"{'b' * 8}  "]
+
+
+def test_line_numbers_match_the_ones_on_github() -> None:
+    # A form feed separates sections in some older files; it does not end a line.
+    files = read_archive(zipped({"old.py": "x = 1\n\x0c\ndef total():\n    return x\n"}))
+    assert search(files, "return") == [("old.py", 4, "return x")]
 
 
 def test_reading_starts_at_the_function_that_holds_the_line() -> None:

@@ -2,6 +2,8 @@
 
 from typing import Any, cast
 
+import pytest
+from aetherforge_api.repo_source import RepositoryError
 from aetherforge_core.swarm.contracts import ModelUnavailable
 
 from tests.integration.api.test_swarm_worker import LIMITS, Workspace, workspace
@@ -150,3 +152,54 @@ def test_hosted_models_without_permission_never_see_the_code(workspace: Workspac
     model = ScriptedModel(answers("pass"), may_receive_source=False)
     workspace.work(model, fetch=repository_fetch(FILES))
     assert model.prompts == []
+
+
+@pytest.mark.parametrize("broken", ["github", "model"])
+def test_missing_history_does_not_stop_the_answer(workspace: Workspace, broken: str) -> None:
+    working = repository_fetch(FILES)
+
+    def fetch(url: str, accept: str, limit: int) -> bytes:
+        if broken == "github" and "/commits?" in url:
+            raise RepositoryError("GitHub's request limit was reached. Try again later.")
+        return working(url, accept, limit)
+
+    script = answers("pass")
+    if broken == "model":
+        script["HistoryReport"] = [ModelUnavailable("Prose, not a tool.")]
+    run_id = submit(workspace)
+    workspace.work(ScriptedModel(script), fetch=fetch)
+
+    run = workspace.get(f"/runs/{run_id}")
+    assert run["status"] == "awaiting_review" and run["report"]["files"] == ["shop/cart.py"]
+    (history,) = [
+        item for item in workspace.get(f"/runs/{run_id}/findings") if item["kind"] == "history"
+    ]
+    assert ("limit was reached" if broken == "github" else "Listed the latest") in history[
+        "summary"
+    ]
+
+
+def test_a_second_search_does_not_deny_what_the_first_one_found(workspace: Workspace) -> None:
+    script = answers("pass")
+    del script["SearchTurn"]
+    first = cast(dict[str, Any], script["DiagnosisReport"][0])["arguments"]
+    script["DiagnosisReport"].insert(0, tool("report", **{**first, "look_for": "the caller"}))
+    run_id = submit(workspace)
+    workspace.work(ScriptedModel(script), fetch=repository_fetch(FILES))
+
+    summaries = [
+        item["summary"]
+        for item in workspace.get(f"/runs/{run_id}/findings")
+        if item["kind"] == "search"
+    ]
+    assert len(summaries) == 2 and "already read shop/cart.py" in summaries[1]
+
+
+def test_a_used_up_limit_is_reported_only_for_its_own_run(workspace: Workspace) -> None:
+    class LimitedModel(ScriptedModel):
+        rate_limited = True
+
+    model = LimitedModel(answers("pass"))
+    run_id = submit(workspace)
+    workspace.work(model, fetch=repository_fetch(FILES))
+    assert workspace.get(f"/runs/{run_id}")["report"]["issues"] == []

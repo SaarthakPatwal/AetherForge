@@ -19,6 +19,8 @@ from aetherforge_api.run_store import append_run_event
 HEARTBEAT_SECONDS = 10.0
 # A worker that stayed silent for this long is treated as gone.
 STALE_SECONDS = 45
+# A hosted worker needs a minute or two to start.
+QUEUE_PATIENCE_SECONDS = 180
 # A run that keeps taking its worker down must not do so for ever.
 MAX_RESUMES = 3
 _TIMED_OUT = "The worker exceeded the run duration limit; the swarm was dissolved."
@@ -93,6 +95,19 @@ def recover_interrupted_run(
         f"{finished} finished task{'' if finished == 1 else 's'}.",
     )
     return run
+
+
+def lacks_worker(run: RunRecord, now: datetime | None = None) -> bool:
+    """Whether a run has waited so long that its worker probably never came or is gone."""
+    now = now or datetime.now(UTC)
+    if run.status == "queued":
+        return run.created_at <= now - timedelta(seconds=QUEUE_PATIENCE_SECONDS)
+    seen = run.worker_seen_at
+    return (
+        run.status in {"planning", "executing"}
+        and seen is not None
+        and seen <= now - timedelta(seconds=2 * STALE_SECONDS)
+    )
 
 
 def _reopen_unfinished_work(session: Session, run_id: UUID) -> None:

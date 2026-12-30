@@ -5,6 +5,7 @@ code. Only ``github.com`` repository links are accepted.
 """
 
 import ast
+import http.client
 import io
 import json
 import re
@@ -29,6 +30,8 @@ _URL = re.compile(
 _TEXT_SUFFIXES = (
     ".py", ".pyi", ".md", ".rst", ".txt", ".toml", ".cfg", ".ini", ".yml", ".yaml", ".json"
 )  # fmt: skip
+# Python ends a line at these characters, but editors and GitHub do not.
+_NOT_LINE_ENDS = re.compile("[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
 _SKIPPED_PARTS = {"node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__"}
 
 # (url, Accept header, size limit) -> body
@@ -80,7 +83,7 @@ def http_fetch(url: str, accept: str, limit: int, token: str = "") -> bytes:
                 "The repository was not found, is private, or is empty."
             ) from None
         raise RepositoryError(f"GitHub answered with status {error.code}.") from None
-    except OSError:
+    except OSError, http.client.HTTPException:
         raise RepositoryError("GitHub could not be reached.") from None
     if len(body) > limit:
         raise RepositoryError("The repository is too large for this version.")
@@ -92,18 +95,18 @@ def fetch_snapshot(
 ) -> RepoSnapshot:
     """Read the latest commit, or the given one when a run is being continued."""
     owner, name = parse_repository_url(url)
-    api = f"https://api.github.com/repos/{owner}/{name}"
-    sha = commit or (
-        fetch(f"{api}/commits/HEAD", "application/vnd.github.sha", 100).decode().strip()
-    )
-    if not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise RepositoryError("GitHub did not return a commit for this repository.")
+    # The archive names its own commit, so this needs none of GitHub's few API requests.
     archive = fetch(
-        f"https://codeload.github.com/{owner}/{name}/zip/{sha}",
+        f"https://codeload.github.com/{owner}/{name}/zip/{commit or 'HEAD'}",
         "application/zip",
         MAX_ARCHIVE_BYTES,
     )
-    return RepoSnapshot(owner, name, sha, read_archive(archive))
+    files = read_archive(archive)
+    with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+        sha = commit or bundle.comment.decode("ascii", "replace")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise RepositoryError("GitHub did not return a commit for this repository.")
+    return RepoSnapshot(owner, name, sha, files)
 
 
 def read_archive(archive: bytes) -> dict[str, str]:
@@ -129,7 +132,8 @@ def read_archive(archive: bytes) -> dict[str, str]:
                 total += len(raw)
                 if len(files) >= MAX_FILES or total > MAX_TEXT_BYTES:
                     raise RepositoryError("The repository is too large for this version.")
-                files[path] = raw.decode("utf-8", "replace").replace("\x00", "")
+                text = raw.decode("utf-8", "replace").replace("\x00", "")
+                files[path] = _NOT_LINE_ENDS.sub("", text)
     except zipfile.BadZipFile:
         raise RepositoryError("GitHub returned an unreadable archive.") from None
     if not any(path.endswith(".py") for path in files):
@@ -148,8 +152,11 @@ def fetch_history(snapshot: RepoSnapshot, fetch: Fetch = http_fetch) -> list[str
     lines: list[str] = []
     for item in commits:
         commit = cast(dict[str, Any], item["commit"])
-        title = str(commit["message"]).splitlines()[0][:120]
-        lines.append(f"{str(item['sha'])[:8]} {str(commit['author']['date'])[:10]} {title}")
+        # A commit may have an empty message or no author.
+        title = str(commit["message"]).partition("\n")[0][:120]
+        author = cast(dict[str, Any], commit["author"] or {})
+        date = str(author.get("date", ""))[:10]
+        lines.append(f"{str(item['sha'])[:8]} {date} {title}")
     return lines
 
 

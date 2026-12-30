@@ -33,6 +33,7 @@ from aetherforge_api.model_gateway import ToolTurn, function_tool
 from aetherforge_api.own_agents import QUESTION_SCOPE, READ_TOOL, OwnAgent
 from aetherforge_api.repo_source import (
     Fetch,
+    RepositoryError,
     RepoSnapshot,
     best_start,
     excerpt,
@@ -318,7 +319,7 @@ def _start_line(
 ) -> int:
     path = resolve_path(files, requested)
     given = str(turn.arguments.get("start_line"))
-    line = int(given) if given.isdigit() else 1
+    line = int(given) if given.isdecimal() else 1
     if path is None:
         return line
     # Small models ask for line 1, which is only imports; go to the matching code.
@@ -344,9 +345,9 @@ class _Reading:
         self.snapshot = snapshot
         self.search = search
         self.items: list[EvidenceItem] = []
-        self._seen: set[tuple[str, int]] = {
-            (item.source, 0) for item in context.evidence if ":" in item.source
-        }
+        # Excerpts an earlier agent read, by the evidence they became.
+        self._known = {item.source: item.id for item in context.evidence}
+        self._repeated: list[str] = []
 
     def read(self, requested: str, start: int) -> str:
         path = resolve_path(self.snapshot.files, requested)
@@ -358,12 +359,13 @@ class _Reading:
             detail=f"read {path}"[:200],
         )
         source = f"{path}:{first}-{last}"
-        if (source, 0) not in self._seen:
-            self._seen.add((source, 0))
+        if source not in self._known:
             number = len(self.items) + 1
-            self.items.append(
-                _item(self.context, number, "source_reference", source, f"Read {source}.", text)
-            )
+            item = _item(self.context, number, "source_reference", source, f"Read {source}.", text)
+            self._known[source] = item.id
+            self.items.append(item)
+        elif source not in self._repeated:
+            self._repeated.append(source)
         return text
 
     def read_named(self) -> list[str]:
@@ -386,14 +388,17 @@ class _Reading:
             self.read(path, window_start(self.snapshot.files, path, number))
 
     def output(self, summary: str) -> AgentOutput:
-        if not self.items:
+        # A second search that leads to the same code must not hide that it was found.
+        sources = [item.source for item in self.items] or self._repeated
+        if not sources:
             raise ModelUnavailable("No relevant code was read.")
-        files = sorted({item.source.rsplit(":", 1)[0] for item in self.items})
+        files = sorted({source.rsplit(":", 1)[0] for source in sources})
+        note = "Read" if self.items else "Nothing new was found; the team already read"
         return AgentOutput(
             Finding(
                 "search",
-                (summary or f"Read {', '.join(files)}.")[:600],
-                tuple(item.id for item in self.items),
+                (summary or f"{note} {', '.join(files)}.")[:600],
+                tuple(self._known[source] for source in sources),
                 "moderate",
                 {"files": files},
             ),
@@ -557,11 +562,12 @@ class KeywordSearcher(_Agent):
         reading = _Reading(context, self._snapshot, self._search)
         reading.read_named()
         reading.read_best_matches()
-        if not reading.items:
+        try:
+            return reading.output("")
+        except ModelUnavailable:
             return AgentOutput(
                 Finding("search", "No code mentions the words in the question.", (), "low")
             )
-        return reading.output("")
 
 
 class HistoryReader(_Agent):
@@ -581,11 +587,17 @@ class HistoryReader(_Agent):
             )
 
     def execute(self, context: TaskContext) -> AgentOutput:
-        commits = context.call_tool(
-            _READ,
-            lambda: fetch_history(self._snapshot, self._fetch),
-            detail="read recent commits",
-        )
+        # Nobody else reads the history, so a problem here is reported and the team goes on.
+        try:
+            commits = context.call_tool(
+                _READ,
+                lambda: fetch_history(self._snapshot, self._fetch),
+                detail="read recent commits",
+            )
+        except RepositoryError as error:
+            return AgentOutput(
+                Finding("history", f"The recent commits could not be read. {error}", (), "low")
+            )
         listing = "\n".join(commits)
         item = _item(
             context,
@@ -597,15 +609,18 @@ class HistoryReader(_Agent):
         )
         summary = f"Listed the latest {len(commits)} commits."
         if self._model is not None:
-            turn = context.ask_model(
-                self._model,
-                system="You read commit titles to find changes related to a question. "
-                + _UNTRUSTED,
-                user=f"Question:\n{context.objective[:2000]}\n\nCommits:\n{listing[:4000]}",
-                schema=HistoryReport,
-                max_tokens=500,
-            )
-            summary = _text(turn, "summary", 600) or summary
+            try:
+                turn = context.ask_model(
+                    self._model,
+                    system="You read commit titles to find changes related to a question. "
+                    + _UNTRUSTED,
+                    user=f"Question:\n{context.objective[:2000]}\n\nCommits:\n{listing[:4000]}",
+                    schema=HistoryReport,
+                    max_tokens=500,
+                )
+                summary = _text(turn, "summary", 600) or summary
+            except ModelUnavailable:
+                summary += " The model did not say which of them matter."
         return AgentOutput(Finding("history", summary, (item.id,), "low"), (item,))
 
 
@@ -848,11 +863,12 @@ class CitationChecker(_Agent):
         files = cast(list[str], diagnosis.finding.data.get("files", [])) if diagnosis else []
         unread = _unread(context, files)
         good = bool(files) and not unread
-        summary = (
-            "Every named file was read by the swarm."
-            if good
-            else f"The answer names files the swarm did not read: {', '.join(unread) or 'none'}."
-        )
+        if unread:
+            summary = f"The answer names files the swarm did not read: {', '.join(unread)}."
+        else:
+            summary = (
+                f"{'Every named file was read' if files else 'No file was named'} by the swarm."
+            )
         return AgentOutput(
             Finding(
                 "challenge", summary[:600], (), "low", {"verdict": "pass" if good else "concern"}

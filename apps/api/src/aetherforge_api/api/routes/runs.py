@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from aetherforge_core.domain.objective import Objective
 from aetherforge_core.domain.run_limits import RunLimits
 from aetherforge_core.risk.routing import SPECIALISTS
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from aetherforge_api.accounts import current_subject
@@ -27,6 +27,7 @@ from aetherforge_api.run_store import (
     has_follow_up,
     list_runs,
 )
+from aetherforge_api.runtime_limits import lacks_worker
 from aetherforge_api.schemas.errors import ErrorResponse
 from aetherforge_api.schemas.run import (
     QuestionRunCreateRequest,
@@ -36,7 +37,7 @@ from aetherforge_api.schemas.run import (
     RunResponse,
 )
 from aetherforge_api.settings import settings
-from aetherforge_api.worker_trigger import start_hosted_worker
+from aetherforge_api.worker_trigger import restart_hosted_worker, start_hosted_worker
 
 # Every one of these capabilities has a backup agent to recruit.
 SIMULATED_FAILURES = frozenset(SPECIALISTS)
@@ -239,12 +240,16 @@ def read_runs(
 def read_run(
     run_id: UUID,
     session: Annotated[Session, Depends(get_db_session)],
+    background: BackgroundTasks,
 ) -> RunResponse:
     """Return a run only when it belongs to the configured local demo owner."""
     owner_id = get_active_owner_id(session, current_subject())
     run = get_run(session, owner_id=owner_id, run_id=run_id) if owner_id is not None else None
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found.")
+    if settings.worker_job_id and lacks_worker(run):
+        # Azure did not start the worker, or stopped it in the middle of the run.
+        background.add_task(restart_hosted_worker)
     return RunResponse.model_validate(run)
 
 

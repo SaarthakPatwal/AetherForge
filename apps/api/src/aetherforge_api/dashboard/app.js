@@ -76,6 +76,10 @@ async function api(path, options = {}) {
     catch {
         throw new Error("The server returned an unreadable response (" + response.status + "). Try again.");
     }
+    if (response.status === 401 && !path.startsWith("/auth/")) {
+        // The session ended while the page was open, so show the sign-in form.
+        location.reload();
+    }
     if (!response.ok) {
         throw new Error(data.message ?? "The request failed (" + response.status + ").");
     }
@@ -327,7 +331,8 @@ async function details() {
     const followed = recent.some(item => item.parent_run_id === run.id);
     button("follow-up").hidden = review?.decision !== "investigate" || followed;
     el("decision-panel").hidden = run.status !== "awaiting_review" && !review;
-    if (TERMINAL.has(run.status) && live) {
+    // From here only the person can change the run. Listening on would keep the host awake.
+    if (live && run.status !== "queued" && !ACTIVE.has(run.status)) {
         live.close();
         live = null;
     }

@@ -41,7 +41,7 @@ export function questionOutcome(report: Report | null, evidence: Evidence[]): No
       item.append(fileLink(report, path));
       list.append(item);
     }
-    output.push(node("h3", "Files to change"), list);
+    output.push(node("h3", report.suggested_change ? "Files to change" : "Relevant files"), list);
   }
   if (report.suggested_change) {
     output.push(node("h3", "Suggested change (not run or tested)"));

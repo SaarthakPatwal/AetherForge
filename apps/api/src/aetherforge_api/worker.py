@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from aetherforge_core.domain.run_limits import RunLimits
@@ -204,6 +204,9 @@ class RunWorker:
                 "will search only.",
             )
             model = None
+        if getattr(model, "rate_limited", False):
+            # The model object outlives a run; an earlier run's limit says nothing about this one.
+            cast(Any, model).rate_limited = False
         try:
             snapshot = fetch_snapshot(
                 run.option("repository_url") or "",
