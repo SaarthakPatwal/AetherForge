@@ -71,7 +71,7 @@ You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/D
 ## What it does not do
 
 - It patches **approved cases only**: four bundled bugs, plus [your own local projects](docs/LOCAL_PROJECTS.md) that you register with a failing test. Other objectives are inspected and handed to a person.
-- It is not hosted yet. The [Azure guide](docs/AZURE_DEPLOYMENT.md) is prepared, and its containers were tested locally.
+- The [live website](https://aetherforge.wonderfulsea-4cfddd08.indonesiacentral.azurecontainerapps.io/dashboard/) needs an invite code and shares a small free model quota. Code repair and search by meaning work only [on your own computer](docs/DEPLOYMENT.md).
 - Accounts are optional and basic: sign-up with an invite code, with no password reset.
 - Of the hosted providers, only Groq has been tried with a live account.
 - The repair and routing checks are small and were run by the author of the cases. They show that the workflow works, not how well it would do on unfamiliar code.
@@ -85,7 +85,7 @@ packages/aetherforge_core/  Swarm engine, risk workflow, patch policy, sandbox
 evaluation/                 Approved repair cases, fictional risk cases, evaluation runs
 training/                   Data, training, benchmark, and server for the fine-tuned router
 tests/                      Unit, integration, browser, and Docker tests
-infra/, compose*.yaml, Dockerfile.*   Hosting profiles, not yet used online
+infra/, compose*.yaml, Dockerfile.*   Hosting: Azure is live, the others are untried
 ```
 
 ## Documentation

@@ -199,7 +199,7 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 
 ## ADR-028: Host on Azure Container Apps
 
-- **Status:** Accepted, not yet deployed
+- **Status:** Accepted, live since 2026-12-30
 - **Decision:** Run one container image as a website that scales to zero and as a worker job that a submission starts. Neon stays the database. The website starts the job with its managed identity, and GitHub Actions deploys through short-lived OIDC sign-in.
 - **Reason:** The student plan needs no card, and it runs the same container that is tested locally. No Azure password is stored anywhere.
 - **Consequence:** Replaces Vercel in ADR-016 as the first choice; Vercel remains the fallback. Repair is off online because a container app offers no Docker. Azure's role for starting jobs also allows reading that job's secrets, which the website already has.

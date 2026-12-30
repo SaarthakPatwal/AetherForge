@@ -92,11 +92,11 @@ npm run build --prefix apps/web
 
 ## Options for hosting
 
-Nothing is hosted today. The profiles below are prepared, but none has been tested online.
+Azure is live. The other profiles below are prepared, but none of them has been tested online.
 
-- [Azure Container Apps, Neon, and Groq](AZURE_DEPLOYMENT.md): the selected one. Its containers were tested locally.
+- [Azure Container Apps, Neon, and Groq](AZURE_DEPLOYMENT.md): the one in use.
 - [Vercel, Neon, and GitHub Actions](ZERO_UPFRONT_DEPLOYMENT.md): the fallback, with no container for the website.
 - [One VPS with Docker Compose](VPS_DEPLOYMENT.md): API, worker, and restricted runner on one server.
 - [Read-only showcase](PUBLIC_DEMO.md): the fictional risk cases, with no database or secrets.
 
-Before publishing any of them: rebuild and test the images, run a full hosted check, and read what is missing in [Security](SECURITY.md).
+Before publishing another one: rebuild and test the images, run a full hosted check, and read what is missing in [Security](SECURITY.md).
