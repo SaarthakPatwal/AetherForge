@@ -1,6 +1,6 @@
 # Architecture
 
-AetherForge runs two very different jobs, Python repair and a fictional risk investigation, on one swarm engine. This page describes the code as it is today.
+AetherForge runs three very different jobs on one swarm engine: questions about a GitHub repository, Python repair, and a fictional risk investigation. This page describes the code as it is today.
 
 ## The parts
 
@@ -18,7 +18,7 @@ flowchart LR
     Agents -->|bounded, schema-checked| Model[Language model]
     Coordinator -.->|optional| Router[Fine-tuned router]
     Agents --> Sandbox[Docker sandbox]
-    Agents --> Source[Approved source reader]
+    Agents --> Source[Read-only source reader]
     Engine -->|every step| DB
 ```
 
@@ -28,6 +28,7 @@ flowchart LR
 | Registry | `swarm/registry.py`, table `agent_cards` | Finds and ranks agents by published capability |
 | Journal | `apps/api/.../run_journal.py` | Writes each step to PostgreSQL as it happens |
 | Risk workflow | `packages/aetherforge_core/.../risk/` | Cases, routing, specialists, report |
+| Question workflow | `apps/api/.../question_agents.py`, `repo_source.py` | Reads one commit in memory, agents, answer |
 | Repair workflow | `apps/api/.../repair_agents.py`, `core/repair/` | Agents, patch policy, sandbox |
 | Model gateway | `apps/api/.../model_gateway.py` | One interface to Ollama, Groq, OpenAI, and OpenRouter |
 | Worker | `apps/api/.../worker.py` | Claims a run and starts the right workflow |
@@ -51,7 +52,7 @@ A person can add **agents of their own** for repository questions, by writing a 
 
 1. **Submit.** The API validates the request and stores a queued run with limits on time, retries, and calls.
 2. **Claim.** The worker locks one queued run with `FOR UPDATE SKIP LOCKED` and sets its deadline. While it works, it records a sign of life every ten seconds.
-3. **Plan.** Repair uses a fixed first plan: inspect, diagnose, repair, test, review. Risk asks a router which specialists the signal needs, and code builds the task graph around them.
+3. **Plan.** A question always gets mapping, searching, explaining, and challenging; a coordinator adds history, test, or security specialists when the question needs them. Repair uses a fixed first plan: inspect, diagnose, repair, test, review. Risk asks a router which specialists the signal needs, and code builds the task graph around them.
 4. **Recruit.** For each ready task the registry scores every available agent with the right capability: 40% specialization, 30% model-backed, 30% track record (finished tasks and your approve or reject decisions). The reason is stored with the assignment. If a capability is missing, the run stops before any work.
 5. **Execute.** The agent sees the objective, approved evidence, and all earlier findings. It can use only the tools on its card.
 6. **Exchange.** It returns a typed finding with citations. The engine rejects a finding that cites evidence that is unknown or unapproved.

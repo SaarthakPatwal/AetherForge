@@ -40,7 +40,7 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 
 ## ADR-006: Four initial executable agent roles
 
-- **Status:** Replaced by ADR-017. The original four fixed roles are now 23 registered agents.
+- **Status:** Replaced by ADR-017. The original four fixed roles are now 35 registered agents.
 - **Decision:** Start with Planner, Repository/Coding, Testing, and Reviewer roles.
 - **Reason:** Covers the first repair workflow while keeping the first delivery bounded.
 - **Consequence:** The Reviewer must independently assess the agent proposing the patch.

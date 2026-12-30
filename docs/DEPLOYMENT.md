@@ -93,3 +93,18 @@ npm run build --prefix apps/web
 ## Hosting
 
 The live website runs on Azure. See [Host AetherForge on Azure](AZURE_DEPLOYMENT.md), and read what is missing in [Security](SECURITY.md) before opening it to more people.
+
+## Components and licences
+
+| Component | Licence |
+| --- | --- |
+| FastAPI, Pydantic, SQLAlchemy, Alembic | MIT |
+| Uvicorn | BSD-3-Clause |
+| Psycopg | LGPL-3.0 |
+| OpenAI Python SDK (client for all hosted providers) | Apache-2.0 |
+| PostgreSQL | PostgreSQL Licence |
+| Transformers, PEFT, Accelerate, Qwen2.5-0.5B-Instruct (training) | Apache-2.0 |
+| PyTorch (training) | BSD-3-Clause |
+| Llama 3.1 8B (optional local model) | Llama 3.1 Community License |
+
+This is a summary. Confirm each licence before you distribute a product.

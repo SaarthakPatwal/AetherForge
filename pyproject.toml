@@ -1,7 +1,7 @@
 [project]
 name = "aetherforge"
 version = "0.1.0"
-description = "A modular AI engineering platform for dynamic agent collaboration."
+description = "A multi-agent orchestration engine that assembles, governs, and dissolves a team of AI agents for every objective."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
