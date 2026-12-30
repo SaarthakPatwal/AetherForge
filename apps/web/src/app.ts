@@ -75,6 +75,7 @@ let polling = false;
 let pending: number | null = null;
 let shown = "";
 let hasModel = false;
+let workerStartsItself = false;
 let editing: OwnAgent | null = null;
 let repairCases: RepairCase[] = [];
 let riskCases: RiskCase[] = [];
@@ -313,6 +314,7 @@ async function details(): Promise<void> {
   const busy = recent.some(item => item.id !== run.id && ACTIVE.has(item.status));
   const stuck = !waiting ? "" : busy
     ? "Waiting for another run to finish."
+    : workerStartsItself ? "The agents are starting. This can take a minute or two."
     : "Still waiting. Is the worker running? Start it in a second terminal.";
   // Redrawing an unchanged run would lose the reader's place in long code.
   const state = JSON.stringify([run, tasks, events.length, calls.length, findings.length, review, stuck]);
@@ -455,6 +457,10 @@ function showRuntime(runtime: Runtime): void {
       : []),
   ]);
   hasModel = runtime.model_provider !== "none";
+  workerStartsItself = runtime.worker_starts_itself;
+  const repair = el<HTMLInputElement>("workflow-repair");
+  repair.closest("label")!.hidden = !runtime.repair_enabled;
+  if (!runtime.repair_enabled && repair.checked) field("workflow-risk").checked = true;
 }
 
 function showRegistry(cards: AgentCard[]): void {

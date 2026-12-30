@@ -171,6 +171,8 @@ export interface Runtime {
   source_may_leave_machine: boolean;
   router_configured: boolean;
   router_ready: boolean;
+  repair_enabled: boolean;
+  worker_starts_itself: boolean;
 }
 
 export interface Identity {

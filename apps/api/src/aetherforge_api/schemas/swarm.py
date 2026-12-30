@@ -49,6 +49,9 @@ class RuntimeResponse(BaseModel):
     source_may_leave_machine: bool
     router_configured: bool
     router_ready: bool
+    repair_enabled: bool
+    # True on a host where a submission starts the worker.
+    worker_starts_itself: bool
 
 
 class RepairCaseResponse(BaseModel):

@@ -85,6 +85,16 @@ class Settings(BaseSettings):
         pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
         validation_alias="AETHERFORGE_WORKER_DISPATCH_REPOSITORY",
     )
+    # Azure only: the Container Apps job to start after a submission. The app's managed
+    # identity is allowed to start it, so there is no token to store.
+    worker_job_id: str | None = Field(
+        default=None,
+        pattern=r"^/subscriptions/[0-9a-fA-F-]+/resourceGroups/[\w.()-]+"
+        r"/providers/Microsoft\.App/jobs/[a-z0-9-]+$",
+        validation_alias="AETHERFORGE_WORKER_JOB_ID",
+    )
+    # Repairs run tests in Docker, which most container hosts do not offer.
+    repair_enabled: bool = Field(default=True, validation_alias="AETHERFORGE_REPAIR_ENABLED")
     fixed_runner_url: str | None = Field(
         default=None, validation_alias="AETHERFORGE_FIXED_RUNNER_URL"
     )

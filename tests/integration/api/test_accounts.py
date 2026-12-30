@@ -1,5 +1,6 @@
 """Accounts keep each person's runs private and keep strangers out."""
 
+from io import BytesIO
 from typing import Any
 from urllib.request import Request
 from uuid import uuid4
@@ -130,3 +131,54 @@ def test_a_submitted_run_asks_github_to_start_the_worker(
     assert sent[0].full_url.endswith(
         "/someone/project/actions/workflows/hosted-demo.yml/dispatches"
     )
+
+
+JOB = "/subscriptions/0-a/resourceGroups/demo/providers/Microsoft.App/jobs/aetherforge-worker"
+
+
+def test_a_submitted_run_starts_the_azure_job_with_the_apps_own_identity(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[Request] = []
+
+    def answer(request: Request, timeout: float) -> BytesIO:
+        sent.append(request)
+        return BytesIO(b'{"access_token": "short-lived"}')
+
+    monkeypatch.setattr(worker_trigger.urllib.request, "urlopen", answer)
+    monkeypatch.setattr(settings, "worker_job_id", JOB)
+    monkeypatch.setenv("IDENTITY_ENDPOINT", "http://identity.test/token")
+    monkeypatch.setenv("IDENTITY_HEADER", "platform-secret")
+    sign_up(client, new_name())
+
+    assert start_run(client).status_code == 201
+    identity, start = sent
+    assert identity.full_url.startswith("http://identity.test/token?resource=")
+    assert identity.get_header("X-identity-header") == "platform-secret"
+    assert start.full_url.startswith(f"https://management.azure.com{JOB}/start?")
+    assert start.get_method() == "POST"
+    assert start.get_header("Authorization") == "Bearer short-lived"
+
+
+def test_a_run_is_kept_when_azure_gives_no_identity(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "worker_job_id", JOB)
+    monkeypatch.delenv("IDENTITY_ENDPOINT", raising=False)
+    sign_up(client, new_name())
+    assert start_run(client).status_code == 201
+
+
+def test_a_job_id_cannot_point_somewhere_else() -> None:
+    with pytest.raises(ValidationError):
+        Settings(AETHERFORGE_WORKER_JOB_ID="@evil.test/")  # pyright: ignore[reportCallIssue]
+
+
+def test_repair_can_be_turned_off(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "repair_enabled", False)
+    sign_up(client, new_name())
+    assert client.get("/api/v1/runtime").json()["repair_enabled"] is False
+    body = {"repository_id": str(uuid4()), "objective": "Fix pagination", "limits": LIMITS}
+    refused = client.post("/api/v1/runs", json=body)
+    assert refused.status_code == 503, refused.text
+    assert "not available" in refused.json()["message"]

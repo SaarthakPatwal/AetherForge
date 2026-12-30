@@ -189,3 +189,17 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Decision:** A person's agent is a name, a description, instructions, and permission to read code. It is private to its owner, optional in the plan, and limited to repository questions.
 - **Reason:** It opens the registry to users without running code from them.
 - **Consequence:** An own agent can influence the answer through its report, as any teammate can. It cannot recruit, approve, or reach other tools.
+
+## ADR-027: What a model remembers is not evidence
+
+- **Status:** Accepted
+- **Decision:** If an answer names a file that no agent opened, the team opens it and answers again. If a named file is still unread at the end, confidence is low. The challenger sees what the investigator said about the code.
+- **Reason:** On a well-known project a hosted model gave a correct explanation from its training, with the wrong file and high confidence. Asking it not to was not enough.
+- **Consequence:** Such a question costs a few more calls. An answer from memory that names a file the team did read is still possible.
+
+## ADR-028: Host on Azure Container Apps
+
+- **Status:** Accepted, not yet deployed
+- **Decision:** Run one container image as a website that scales to zero and as a worker job that a submission starts. Neon stays the database. The website starts the job with its managed identity, and GitHub Actions deploys through short-lived OIDC sign-in.
+- **Reason:** The student plan needs no card, and it runs the same container that is tested locally. No Azure password is stored anywhere.
+- **Consequence:** Replaces Vercel in ADR-016 as the first choice; Vercel remains the fallback. Repair is off online because a container app offers no Docker. Azure's role for starting jobs also allows reading that job's secrets, which the website already has.

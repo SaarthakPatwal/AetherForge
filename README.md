@@ -31,7 +31,7 @@ flowchart LR
 
 An approval is a recorded decision. AetherForge never applies, merges, or deploys a patch.
 
-**Repository question:** download one commit → choose specialists from the question → search and read → explain → challenge → person. The repository is read in memory and never executed, so a suggested change is labelled untested. Citations and file names are checked against what was actually read.
+**Repository question:** download one commit → choose specialists from the question → search and read → explain → challenge → person. The repository is read in memory and never executed, so a suggested change is labelled untested. If an answer names a file nobody opened, the team opens it and answers again. Citations and file names are checked against what was actually read.
 
 With a hosted model, code from the repository is sent to that provider only when `AETHERFORGE_ALLOW_SOURCE_EGRESS=true`. On nine real bug reports with a small local model, [the swarm was not better than one agent](docs/EVALUATION.md). A small local model such as `llama3.1:8b` can name the right file and still explain it wrongly.
 
@@ -71,7 +71,7 @@ You need Python 3.14, `uv`, and Docker Desktop. [Run AetherForge locally](docs/D
 ## What it does not do
 
 - It patches **approved cases only**: four bundled bugs, plus [your own local projects](docs/LOCAL_PROJECTS.md) that you register with a failing test. Other objectives are inspected and handed to a person.
-- It is not hosted yet. The [free deployment guide](docs/ZERO_UPFRONT_DEPLOYMENT.md) is prepared but unverified.
+- It is not hosted yet. The [Azure guide](docs/AZURE_DEPLOYMENT.md) is prepared, and its containers were tested locally.
 - Accounts are optional and basic: sign-up with an invite code, with no password reset.
 - Of the hosted providers, only Groq has been tried with a live account.
 - The repair and routing checks are small and were run by the author of the cases. They show that the workflow works, not how well it would do on unfamiliar code.
@@ -98,6 +98,7 @@ infra/, compose*.yaml, Dockerfile.*   Hosting profiles, not yet used online
 | [Security](docs/SECURITY.md) | Enforced boundaries and remaining risks |
 | [Evaluation](docs/EVALUATION.md) and [training](training/README.md) | How results were measured |
 | [API](docs/API_DESIGN.md), [data model](docs/DATA_MODEL.md), [decisions](docs/DECISIONS.md) | Reference |
+| [Hosting on Azure](docs/AZURE_DEPLOYMENT.md) | Free online setup with Azure, Neon, and Groq |
 | [Setup and hosting](docs/DEPLOYMENT.md) | Running it locally, and the hosting profiles |
 
 ## Tests

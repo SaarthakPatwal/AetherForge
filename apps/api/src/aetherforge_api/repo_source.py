@@ -12,8 +12,10 @@ import urllib.error
 import urllib.request
 import warnings
 import zipfile
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any, cast
 
 MAX_ARCHIVE_BYTES = 40_000_000
@@ -257,6 +259,22 @@ _STOP = set(
     "the and for with when does why how what this that from into not are was has have "
     "can will should after before code error fails failing issue bug file function".split()
 )
+
+
+def best_start(files: dict[str, str], path: str, text: str) -> int:
+    """The line in one file where the function that shares the rarest words with a text begins."""
+    words = {word.lower() for word in re.findall(r"[A-Za-z]{4,}", text)} - _STOP
+    lines = files[path].lower().splitlines()
+    heads = [number for number, line in enumerate(lines) if re.match(r"\s*(async )?def ", line)]
+    bodies = {
+        head: {word for word in words if word in "\n".join(lines[head:after])}
+        for head, after in pairwise([*heads, len(lines)])
+    }
+    if not any(bodies.values()):
+        return 1
+    seen = Counter(word for body in bodies.values() for word in body)
+    best = max(heads, key=lambda head: sum(1 / seen[word] for word in bodies[head]))
+    return window_start(files, path, best + 1)
 
 
 def keywords(question: str) -> list[str]:

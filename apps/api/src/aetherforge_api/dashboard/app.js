@@ -50,6 +50,7 @@ let polling = false;
 let pending = null;
 let shown = "";
 let hasModel = false;
+let workerStartsItself = false;
 let editing = null;
 let repairCases = [];
 let riskCases = [];
@@ -274,7 +275,8 @@ async function details() {
     const busy = recent.some(item => item.id !== run.id && ACTIVE.has(item.status));
     const stuck = !waiting ? "" : busy
         ? "Waiting for another run to finish."
-        : "Still waiting. Is the worker running? Start it in a second terminal.";
+        : workerStartsItself ? "The agents are starting. This can take a minute or two."
+            : "Still waiting. Is the worker running? Start it in a second terminal.";
     // Redrawing an unchanged run would lose the reader's place in long code.
     const state = JSON.stringify([run, tasks, events.length, calls.length, findings.length, review, stuck]);
     if (state === shown)
@@ -412,6 +414,11 @@ function showRuntime(runtime) {
             : []),
     ]);
     hasModel = runtime.model_provider !== "none";
+    workerStartsItself = runtime.worker_starts_itself;
+    const repair = el("workflow-repair");
+    repair.closest("label").hidden = !runtime.repair_enabled;
+    if (!runtime.repair_enabled && repair.checked)
+        field("workflow-risk").checked = true;
 }
 function showRegistry(cards) {
     const group = (card) => CAPABILITY_GROUPS[card.capabilities[0]?.split(".")[0] ?? ""] ?? "Other";

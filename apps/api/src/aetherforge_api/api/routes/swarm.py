@@ -112,4 +112,7 @@ def read_runtime() -> RuntimeResponse:
         and settings.model_provider in {"groq", "openai", "openrouter"},
         router_configured=settings.router_url is not None,
         router_ready=router_ready,
+        repair_enabled=settings.repair_enabled,
+        worker_starts_itself=settings.worker_job_id is not None
+        or settings.worker_dispatch_token is not None,
     )

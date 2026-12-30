@@ -45,7 +45,7 @@ Then, with the model and `PYTHONPATH` set, and `$data` holding that folder's pat
 uv run python -m evaluation.measure_questions --rows $data\requests.json $data\flask.json --repos $data
 ```
 
-Search by meaning was added, and the wording of the investigator's instructions changed, after this measurement. The table has not been rerun since.
+Search by meaning was added after this measurement, and the investigator and challenger got stricter instructions. The table has not been rerun since.
 
 The results are in `evaluation/question_report.json`. Nothing from the two repositories is executed.
 
@@ -108,6 +108,26 @@ uv run python -m evaluation.run_repair_agents
 ```
 
 ## Hosted model: Groq
+
+### Four questions, read by hand
+
+On 30 December 2026 the full team answered four questions on `openai/gpt-oss-20b` (Groq, free plan) and on `llama3.1:8b`: two about `pallets/itsdangerous`, one about `pallets/flask`, one about `psf/requests`. Each explanation was compared with the source code.
+
+| Model | Explanation correct | Time per question | Model calls per question |
+| --- | --- | --- | --- |
+| `gpt-oss-20b` on Groq | 4 of 4 | 1 to 2 minutes, mostly waiting for the limit | 9 to 15 |
+| `llama3.1:8b` on this computer | 0 of 4; one was partly right | 30 to 60 seconds | 10 to 17 |
+
+**This is a check, not a benchmark.** Four questions are very few, these projects are famous enough for a model to know them already, and the AI assistant that helped build this project judged the answers. The local model marked all four of its answers low confidence.
+
+The check found two faults, fixed the same day:
+
+- When the model replied in prose instead of calling a tool, everything that agent had read was lost. It is now kept.
+- For `psf/requests` the model answered from memory. The explanation was right, but it named the wrong file and claimed high confidence without the deciding code having been read. Now the team opens any file an answer names and answers again, and confidence is low if a named file was never read. On the same question it then read `sessions.py` and cited the lines that remove the header.
+
+The first three questions were not repeated after the second fix. The rule cannot catch an answer from memory that names a file the team happened to read.
+
+### Repairs
 
 On 28 December 2026, `openai/gpt-oss-20b` on Groq's free plan fixed all six held-out bugs on the first patch (`evaluation/repair_heldout_groq_report.json`), in 4 to 22 seconds each, including rate-limit waits. In one of them the diagnosis answer was unusable and the rule-based backup took that step. One risk case (supplier-linked payment delays) completed with all seven model calls accepted.
 

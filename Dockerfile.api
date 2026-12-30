@@ -13,6 +13,7 @@ COPY apps/api ./apps/api
 COPY packages/aetherforge_core ./packages/aetherforge_core
 COPY evaluation ./evaluation
 COPY alembic.ini ./alembic.ini
+COPY infra/azure/prepare_database.sh ./infra/azure/prepare_database.sh
 RUN useradd --uid 10001 --create-home aetherforge
 USER 10001:10001
 CMD [".venv/bin/python", "-m", "uvicorn", "aetherforge_api.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -63,6 +63,8 @@ def submit_run(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> RunResponse:
     """Create a run for the configured demo owner and commit at the API boundary."""
+    if not settings.repair_enabled:
+        raise HTTPException(status_code=503, detail="Code repair is not available on this host.")
     if request.case_id and request.case_id not in {case.id for case in approved_repair_cases()}:
         raise HTTPException(status_code=404, detail="Approved repair case not found.")
     try:

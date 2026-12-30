@@ -67,6 +67,9 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
 
+      - name: Check the Azure template
+        run: az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+
       - name: Lint and format check
         run: |
           uv run ruff check apps/api/src packages/aetherforge_core/src evaluation infra/edge/smoke_auth.py training tests

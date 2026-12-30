@@ -55,7 +55,7 @@ See [Models](MODEL_INTEGRATION.md) for hosted providers and the fine-tuned route
 
 ## More options
 
-- **Groq (hosted, free plan):** set `AETHERFORGE_MODEL_PROVIDER=groq`, `AETHERFORGE_MODEL_NAME=openai/gpt-oss-20b`, and `GROQ_API_KEY` in `.env`.
+- **Groq (hosted, free plan):** set `AETHERFORGE_MODEL_PROVIDER=groq`, `AETHERFORGE_MODEL_NAME=openai/gpt-oss-20b`, and `GROQ_API_KEY` in `.env`. It [explained code better than the small local model](EVALUATION.md#four-questions-read-by-hand). A question uses about 9 to 15 of the 100 requests a day seen on the free plan, and code from the repository goes to Groq if you allow it.
 - **Search by meaning:** run `ollama pull nomic-embed-text` (about 274 MB) and set `AETHERFORGE_EMBEDDING_MODEL=nomic-embed-text` in `.env`. Recommended if you ask in plain words: it [finds the right file more often](EVALUATION.md#does-search-by-meaning-help).
 - **Your own projects:** see [Local projects](LOCAL_PROJECTS.md).
 - **Accounts:** set the `AETHERFORGE_AUTH_MODE` settings shown in `.env.example`.
@@ -92,9 +92,10 @@ npm run build --prefix apps/web
 
 ## Options for hosting
 
-Nothing is hosted today. The repository has two prepared profiles and one showcase image. None has been tested online, and their images have not been rebuilt since the swarm runtime was unified.
+Nothing is hosted today. The profiles below are prepared, but none has been tested online.
 
-- [Vercel, Neon, and GitHub Actions](ZERO_UPFRONT_DEPLOYMENT.md): the selected single-owner demo. Rule-based agents only.
+- [Azure Container Apps, Neon, and Groq](AZURE_DEPLOYMENT.md): the selected one. Its containers were tested locally.
+- [Vercel, Neon, and GitHub Actions](ZERO_UPFRONT_DEPLOYMENT.md): the fallback, with no container for the website.
 - [One VPS with Docker Compose](VPS_DEPLOYMENT.md): API, worker, and restricted runner on one server.
 - [Read-only showcase](PUBLIC_DEMO.md): the fictional risk cases, with no database or secrets.
 

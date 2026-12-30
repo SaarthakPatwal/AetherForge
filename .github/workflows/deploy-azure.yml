@@ -1,0 +1,95 @@
+name: Build container and deploy to Azure
+
+on:
+  # Only after the full test workflow has passed on main.
+  workflow_run:
+    workflows: ["AetherForge checks"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+env:
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  image:
+    # A pull request can come from a fork branch that is also called main; never build those.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+
+      - name: Build and publish the image
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -f Dockerfile.api \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$COMMIT" \
+            -t "$image:$COMMIT" -t "$image:main" .
+          docker push "$image:$COMMIT"
+          docker push "$image:main"
+
+  deploy:
+    needs: image
+    # Skipped until infra/azure/setup.sh has been run and its variables were added.
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GROUP: aetherforge
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+
+      - name: Sign in to Azure without a password
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Update the database, then the worker and the website
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$COMMIT"
+          az config set extension.use_dynamic_install=yes_without_prompt
+          az containerapp job update -g "$GROUP" -n aetherforge-setup --image "$image" -o none
+          bash infra/azure/run_job.sh "$GROUP" aetherforge-setup
+          az containerapp job update -g "$GROUP" -n aetherforge-worker --image "$image" -o none
+          az containerapp update -g "$GROUP" -n aetherforge --image "$image" -o none
+
+      - name: Check that the new version answers
+        run: |
+          host=$(az containerapp show -g "$GROUP" -n aetherforge \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          curl -fsS --retry 12 --retry-delay 10 --retry-all-errors "https://$host/health/ready"
+          # Without a session, private data must be refused.
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://$host/api/v1/runs")
+          test "$status" = 401

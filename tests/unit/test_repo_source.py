@@ -6,6 +6,7 @@ import zipfile
 import pytest
 from aetherforge_api.repo_source import (
     RepositoryError,
+    best_start,
     fetch_snapshot,
     github_request,
     keywords,
@@ -96,3 +97,14 @@ def test_file_names_are_understood_however_a_model_writes_them() -> None:
     assert resolve_path(files, "/usr/lib/site-packages/shop/cart.py") == "src/shop/cart.py"
     # Someone else's file with a common name is not this repository's file.
     assert resolve_path(files, "/usr/lib/other/setup.py") is None
+
+
+def test_an_unread_file_is_opened_at_the_function_that_fits_the_answer() -> None:
+    code = (
+        "def load(items):\n    return items\n\n\n"
+        "def strip(items, host):\n    # leaving for another host\n    del items['password']\n"
+    )
+    files = {"shop/web.py": code, "empty.py": "x = 1\n"}
+    assert best_start(files, "shop/web.py", "The password is deleted for another host.") == 5
+    assert best_start(files, "shop/web.py", "Nothing similar.") == 1
+    assert best_start(files, "empty.py", "The password.") == 1
