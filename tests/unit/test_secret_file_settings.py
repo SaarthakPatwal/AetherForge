@@ -1,4 +1,4 @@
-"""VPS secret mounts override local environment values without exposing contents."""
+"""Mounted secret files override local environment values without exposing contents."""
 
 from pathlib import Path
 

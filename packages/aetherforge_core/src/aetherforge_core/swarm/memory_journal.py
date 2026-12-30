@@ -1,4 +1,4 @@
-"""In-memory journal for the database-free showcase, command line, and tests."""
+"""In-memory journal for the command line and tests, without a database."""
 
 from dataclasses import dataclass
 from uuid import UUID

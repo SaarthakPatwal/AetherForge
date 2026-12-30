@@ -1,9 +1,7 @@
 """Run a case's held-out checks before and after a patch, in a locked-down container."""
 
-import os
 import re
 import subprocess
-import sys
 import tempfile
 import time
 from collections.abc import Generator
@@ -168,10 +166,6 @@ def _passed_total(runner: str, patched: CheckResult) -> int:
 
 def run_checks(workspace: Path, module: str) -> CheckResult:
     """Run one unittest module without network, privileges, or a writable disk."""
-    if os.getenv("AETHERFORGE_FIXED_RUNNER") == "1":
-        # Already inside the dedicated, networkless runner container.
-        command = [sys.executable, "-B", "-m", "unittest", "-v", module]
-        return _run(command, workspace, None)
     return _run_container(workspace, ["unittest", "-v", module], IMAGE)
 
 

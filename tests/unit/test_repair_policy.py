@@ -4,12 +4,10 @@ import json
 from pathlib import Path
 
 import pytest
-from aetherforge_core.repair.cases import load_repair_cases, match_case, read_source, source_hash
+from aetherforge_core.repair.cases import load_repair_cases, match_case, read_source
 from aetherforge_core.repair.patching import PatchRejected, build_patch
-from aetherforge_core.repair.sandbox import Verification
 
-from evaluation import fixed_runner
-from tests.support import RIGHT_FIX, ROOT, scripted_verifier
+from tests.support import RIGHT_FIX, ROOT
 
 CASES = load_repair_cases(ROOT)
 TARGET = "evaluation/backoff_repair/backoff.py"
@@ -57,29 +55,3 @@ def test_policy_accepts_a_small_fix_as_a_reviewable_diff() -> None:
 def test_policy_rejects_unsafe_or_unreviewable_files(proposal: str) -> None:
     with pytest.raises(PatchRejected):
         build_patch(TARGET, ORIGINAL, proposal)
-
-
-def test_hosted_runner_verifies_only_recorded_fixes(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[str] = []
-    verifier = scripted_verifier(lambda diff: True)
-
-    def fake(root: Path, case: object, diff: str) -> Verification:
-        calls.append(diff)
-        return verifier(CASES[0], diff)
-
-    monkeypatch.setattr(fixed_runner, "verify_patch", fake)
-    recorded = CASES[0]
-    diff = read_source(ROOT, recorded.reference_diff or "")
-    good: dict[str, object] = {"case_id": recorded.id, "diff_hash": source_hash(diff)}
-    assert fixed_runner.verify_recorded_fix(json.dumps(good).encode())["verified"] is True
-    for bad in (
-        b"not json",
-        b"[]",
-        json.dumps({**good, "diff": "anything"}).encode(),
-        json.dumps({**good, "diff_hash": "0" * 64}).encode(),
-        json.dumps({**good, "case_id": "backoff"}).encode(),
-        json.dumps({"case_id": recorded.id}).encode(),
-    ):
-        with pytest.raises(fixed_runner.RequestRejected):
-            fixed_runner.verify_recorded_fix(bad)
-    assert calls == [diff]

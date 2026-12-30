@@ -13,7 +13,6 @@ import pytest
 from aetherforge_api.database import engine
 from aetherforge_api.dependencies import get_db_session
 from aetherforge_api.main import app
-from aetherforge_api.public_demo import app as public_app
 from aetherforge_api.repo_source import Fetch, http_fetch
 from aetherforge_api.repository_seeding import seed_demo_repositories
 from aetherforge_api.run_store import get_active_owner_id
@@ -186,18 +185,6 @@ def test_risk_investigation_with_failure_and_follow_up(
         page.locator("#follow-up").click()
         expect(page.locator("#kind")).to_contain_text("follow-up run")
         expect(page.locator("#status")).to_have_text("Queued")
-
-
-@pytest.mark.parametrize("mobile", [False, True])
-def test_public_showcase_replays_fictional_cases(mobile: bool) -> None:
-    with browser_page(public_app, mobile=mobile) as page:
-        page.goto(f"{ORIGIN}/risk-demo/")
-        expect(page.locator("#signal")).to_contain_text("overnight batch failures")
-        expect(page.locator("#agents")).to_contain_text("Incident Analyst")
-        expect(page.locator("#findings")).not_to_contain_text("wider outage")
-        page.locator("#cases button").nth(2).click()
-        expect(page.locator("#agents")).to_contain_text("Third-Party Analyst")
-        expect(page.locator("#boundary")).to_contain_text("human review")
 
 
 def test_missing_setup_and_server_errors_are_explained(owned_session: Session) -> None:

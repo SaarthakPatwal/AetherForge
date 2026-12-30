@@ -90,13 +90,6 @@ npm run build --prefix apps/web
 
 `index.html` and `style.css` are edited directly in `apps/api/src/aetherforge_api/dashboard`. GitHub checks that the compiled files match the source.
 
-## Options for hosting
+## Hosting
 
-Azure is live. The other profiles below are prepared, but none of them has been tested online.
-
-- [Azure Container Apps, Neon, and Groq](AZURE_DEPLOYMENT.md): the one in use.
-- [Vercel, Neon, and GitHub Actions](ZERO_UPFRONT_DEPLOYMENT.md): the fallback, with no container for the website.
-- [One VPS with Docker Compose](VPS_DEPLOYMENT.md): API, worker, and restricted runner on one server.
-- [Read-only showcase](PUBLIC_DEMO.md): the fictional risk cases, with no database or secrets.
-
-Before publishing another one: rebuild and test the images, run a full hosted check, and read what is missing in [Security](SECURITY.md).
+The live website runs on Azure. See [Host AetherForge on Azure](AZURE_DEPLOYMENT.md), and read what is missing in [Security](SECURITY.md) before opening it to more people.

@@ -85,7 +85,8 @@ packages/aetherforge_core/  Swarm engine, risk workflow, patch policy, sandbox
 evaluation/                 Approved repair cases, fictional risk cases, evaluation runs
 training/                   Data, training, benchmark, and server for the fine-tuned router
 tests/                      Unit, integration, browser, and Docker tests
-infra/, compose*.yaml, Dockerfile.*   Hosting: Azure is live, the others are untried
+infra/azure/, Dockerfile.api  Hosting on Azure
+compose.yaml                The local database
 ```
 
 ## Documentation
@@ -99,7 +100,7 @@ infra/, compose*.yaml, Dockerfile.*   Hosting: Azure is live, the others are unt
 | [Evaluation](docs/EVALUATION.md) and [training](training/README.md) | How results were measured |
 | [API](docs/API_DESIGN.md), [data model](docs/DATA_MODEL.md), [decisions](docs/DECISIONS.md) | Reference |
 | [Hosting on Azure](docs/AZURE_DEPLOYMENT.md) | Free online setup with Azure, Neon, and Groq |
-| [Setup and hosting](docs/DEPLOYMENT.md) | Running it locally, and the hosting profiles |
+| [Local setup](docs/DEPLOYMENT.md) | Running it on your own computer |
 
 ## Tests
 

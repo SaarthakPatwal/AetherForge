@@ -55,7 +55,6 @@ from aetherforge_api.repair_agents import (
     local_verifier,
     plan_repair,
     repair_agents,
-    runner_verifier,
 )
 from aetherforge_api.repo_source import Fetch, RepositoryError, fetch_snapshot, http_fetch
 from aetherforge_api.repository_inspection import (
@@ -442,7 +441,6 @@ def build_worker(config: Settings) -> RunWorker:
         fetch=partial(http_fetch, token=token),
         model=build_model(config),
         router=AdapterRouter(config.router_url) if config.router_url else None,
-        verifier=runner_verifier(config.fixed_runner_url) if config.fixed_runner_url else None,
         # One local model answers one request at a time, so it gains nothing from more.
         heartbeat_seconds=HEARTBEAT_SECONDS,
         search=search_builder(config, SessionLocal),

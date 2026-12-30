@@ -2,11 +2,10 @@
 
 import ast
 import json
-import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Literal, cast
 from uuid import UUID, uuid5
 
 from aetherforge_core.domain.agent_card import AgentCard, ExecutionMode
@@ -684,22 +683,3 @@ def plan_repair(objective_id: UUID, objective: str, case: RepairCase | None) -> 
 def local_verifier(root: Path) -> Verifier:
     """Verify any policy-compliant patch in a restricted local Docker container."""
     return lambda case, diff: verify_patch(root, case, diff)
-
-
-def runner_verifier(base_url: str) -> Verifier:
-    """Verify through the hosted runner, which accepts only recorded reference fixes."""
-
-    def verify(case: RepairCase, diff: str) -> Verification:
-        request = urllib.request.Request(
-            base_url.rstrip("/") + "/verify",
-            data=json.dumps({"case_id": case.id, "diff_hash": source_hash(diff)}).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=100) as response:
-            data: dict[str, Any] = json.loads(response.read(32_768))
-        data["baseline"] = CheckResult(**data["baseline"])
-        data["patched"] = CheckResult(**data["patched"])
-        return Verification(**data)
-
-    return verify

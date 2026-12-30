@@ -2,7 +2,7 @@
 
 This puts the website and the agents on Azure Container Apps, with a free Neon database and Groq as the model.
 
-> **Status:** live since 2026-12-30 at [this address](https://aetherforge.wonderfulsea-4cfddd08.indonesiacentral.azurecontainerapps.io/dashboard/). A question about a public repository was answered there by seven agents in about a minute. Automatic deployment has not run yet.
+> **Status:** live since 2026-12-30 at [this address](https://aetherforge.wonderfulsea-4cfddd08.indonesiacentral.azurecontainerapps.io/dashboard/). A question about a public repository was answered there by seven agents in about a minute. Automatic deployment ran successfully the same day.
 
 ```mermaid
 flowchart LR

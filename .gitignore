@@ -16,7 +16,6 @@ local_cases.json
 .env
 .env.*
 !.env.example
-!.env.vps.example
 secrets/
 env.yaml
 

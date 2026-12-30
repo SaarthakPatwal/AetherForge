@@ -76,15 +76,6 @@ class Settings(BaseSettings):
     github_token: SecretStr | None = Field(
         default=None, repr=False, validation_alias="AETHERFORGE_GITHUB_TOKEN"
     )
-    # Both are needed to start the GitHub Actions worker automatically after a submission.
-    worker_dispatch_token: SecretStr | None = Field(
-        default=None, repr=False, validation_alias="AETHERFORGE_WORKER_DISPATCH_TOKEN"
-    )
-    worker_dispatch_repository: str | None = Field(
-        default=None,
-        pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
-        validation_alias="AETHERFORGE_WORKER_DISPATCH_REPOSITORY",
-    )
     # Azure only: the Container Apps job to start after a submission. The app's managed
     # identity is allowed to start it, so there is no token to store.
     worker_job_id: str | None = Field(
@@ -95,17 +86,11 @@ class Settings(BaseSettings):
     )
     # Repairs run tests in Docker, which most container hosts do not offer.
     repair_enabled: bool = Field(default=True, validation_alias="AETHERFORGE_REPAIR_ENABLED")
-    fixed_runner_url: str | None = Field(
-        default=None, validation_alias="AETHERFORGE_FIXED_RUNNER_URL"
-    )
     postgres_user: str = ""
     postgres_password: SecretStr = Field(default=SecretStr(""), repr=False)
     postgres_password_file: Path | None = Field(default=None, repr=False)
     postgres_host: str = "localhost"
     postgres_port: int = 5432
-    database_pool_mode: Literal["default", "serverless"] = Field(
-        default="default", validation_alias="AETHERFORGE_DATABASE_POOL_MODE"
-    )
     demo_owner_subject: str = Field(
         default="local-demo",
         validation_alias="AETHERFORGE_DEMO_OWNER_SUBJECT",

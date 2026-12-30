@@ -33,7 +33,7 @@ flowchart LR
 | Worker | `apps/api/.../worker.py` | Claims a run and starts the right workflow |
 | Dashboard | `apps/api/.../dashboard/` | Plain HTML and JavaScript over the API |
 
-The core package has no web, database, or provider code. That is why the same engine also runs in memory for tests and the public showcase.
+The core package has no web, database, or provider code. That is why the same engine also runs in memory for tests and the command line.
 
 ## Agent cards
 

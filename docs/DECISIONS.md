@@ -110,15 +110,15 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 
 ## ADR-016: Zero-upfront single-owner hosting
 
-- **Status:** Accepted as the current deployment plan; live operation is unverified.
-- **Decision:** Host the existing Vercel API and dashboards against Neon Free. Run migrations, trusted seeding, and one queued worker run through a manually dispatched GitHub Actions workflow on a standard Ubuntu runner with the pinned Docker verification image. See [ZERO_UPFRONT_DEPLOYMENT.md](ZERO_UPFRONT_DEPLOYMENT.md).
+- **Status:** Replaced by ADR-028. It was never deployed and its code was removed.
+- **Decision:** Host the existing Vercel API and dashboards against Neon Free. Run migrations, trusted seeding, and one queued worker run through a manually dispatched GitHub Actions workflow on a standard Ubuntu runner with the pinned Docker verification image.
 - **Reason:** The owner's Google Cloud account requires an activation prepayment. The current controlled demo can use existing free-plan accounts and included GitHub Actions compute without an always-on server.
 - **Consequence:** A run needs a manual workflow dispatch, a public allowlisted fixture repository, and private database settings in both Vercel and GitHub. A hosted smoke test must pass before claiming deployment.
 
 ## ADR-017: One swarm engine for every workflow
 
 - **Status:** Accepted
-- **Decision:** Repair and risk share one engine in the core package. It owns agent selection, replacement, recruitment, limits, evidence checks, and escalation. A journal interface writes to PostgreSQL in the application and to memory in tests and the showcase.
+- **Decision:** Repair and risk share one engine in the core package. It owns agent selection, replacement, recruitment, limits, evidence checks, and escalation. A journal interface writes to PostgreSQL in the application and to memory in tests and the command line.
 - **Reason:** The earlier repair script and risk function duplicated ideas but shared no code, and the repair agents were database rows that nothing executed.
 - **Consequence:** A new workflow needs agents, a plan, and a report. LangGraph, Redis, Celery, and a vector database were considered and not added, because no current requirement needs them.
 
@@ -202,4 +202,4 @@ This file records choices that affect multiple parts of AetherForge. Revisit a d
 - **Status:** Accepted, live since 2026-12-30
 - **Decision:** Run one container image as a website that scales to zero and as a worker job that a submission starts. Neon stays the database. The website starts the job with its managed identity, and GitHub Actions deploys through short-lived OIDC sign-in.
 - **Reason:** The student plan needs no card, and it runs the same container that is tested locally. No Azure password is stored anywhere.
-- **Consequence:** Replaces Vercel in ADR-016 as the first choice; Vercel remains the fallback. Repair is off online because a container app offers no Docker. Azure's role for starting jobs also allows reading that job's secrets, which the website already has.
+- **Consequence:** Replaces ADR-016. The unused Vercel, single-server, and showcase setups were removed. Repair is off online because a container app offers no Docker. Azure's role for starting jobs also allows reading that job's secrets, which the website already has.

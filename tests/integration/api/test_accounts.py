@@ -112,27 +112,6 @@ def test_the_single_owner_mode_has_no_sign_in(api_client: TestClient) -> None:
     assert api_client.post("/api/v1/auth/logout").status_code == 404
 
 
-def test_a_submitted_run_asks_github_to_start_the_worker(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sent: list[Request] = []
-
-    def fail(request: Request, timeout: float) -> None:
-        sent.append(request)
-        raise OSError("network down")
-
-    monkeypatch.setattr(worker_trigger.urllib.request, "urlopen", fail)
-    monkeypatch.setattr(settings, "worker_dispatch_token", SecretStr("test-only"))
-    monkeypatch.setattr(settings, "worker_dispatch_repository", "someone/project")
-    sign_up(client, new_name())
-
-    # The run is kept even though GitHub could not be reached.
-    assert start_run(client).status_code == 201
-    assert sent[0].full_url.endswith(
-        "/someone/project/actions/workflows/hosted-demo.yml/dispatches"
-    )
-
-
 JOB = "/subscriptions/0-a/resourceGroups/demo/providers/Microsoft.App/jobs/aetherforge-worker"
 
 
@@ -160,11 +139,19 @@ def test_a_submitted_run_starts_the_azure_job_with_the_apps_own_identity(
     assert start.get_header("Authorization") == "Bearer short-lived"
 
 
-def test_a_run_is_kept_when_azure_gives_no_identity(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("has_identity", [False, True])
+def test_a_run_is_kept_when_azure_cannot_start_the_job(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, has_identity: bool
 ) -> None:
+    def fail(request: Request, timeout: float) -> None:
+        raise OSError("network down")
+
+    monkeypatch.setattr(worker_trigger.urllib.request, "urlopen", fail)
     monkeypatch.setattr(settings, "worker_job_id", JOB)
     monkeypatch.delenv("IDENTITY_ENDPOINT", raising=False)
+    if has_identity:
+        monkeypatch.setenv("IDENTITY_ENDPOINT", "http://identity.test/token")
+        monkeypatch.setenv("IDENTITY_HEADER", "platform-secret")
     sign_up(client, new_name())
     assert start_run(client).status_code == 201
 
