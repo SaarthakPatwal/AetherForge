@@ -33,7 +33,7 @@ Then open your GitHub profile > **Packages** > **aetherforge** > **Package setti
 
 ## 2. Find a region you may use
 
-Student subscriptions allow only a few regions. In the [Azure portal](https://portal.azure.com), search for **Policy**, open **Assignments**, then **Allowed resource deployment regions**, and note the list.
+Student subscriptions allow only a few regions. In the [Azure portal](https://portal.azure.com), search for **Policy**, open **Assignments**, then **Allowed resource deployment regions**, and note the list. Container Apps is not offered everywhere: India South Central refused it on 2026-12-30, while Indonesia Central accepted it.
 
 ## 3. Create the database
 

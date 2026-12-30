@@ -31,6 +31,9 @@ param sessionSecret string
 @secure()
 param signupCode string
 
+@description('Changes on every deployment, so the website restarts and reads new secrets.')
+param deployedAt string = utcNow()
+
 var secrets = [
   { name: 'database-url', value: databaseUrl }
   { name: 'groq-api-key', value: groqApiKey }
@@ -55,12 +58,17 @@ var settings = [
   { name: 'AETHERFORGE_DAILY_RUN_LIMIT', value: '5' }
 ]
 
-resource containerEnvironment 'Microsoft.App/managedEnvironments@2025-01-01' = {
+resource containerEnvironment 'Microsoft.App/managedEnvironments@2026-07-01' = {
   name: 'aetherforge'
   location: location
   properties: {
-    // Stored logs can cost money. Live logs still work.
-    appLogsConfiguration: { destination: 'none' }
+    // Stored logs can cost money. No destination turns them off; live logs still work.
+    appLogsConfiguration: {}
+    // Without these two, Azure may create an Express environment, which cannot run jobs.
+    environmentMode: 'WorkloadProfiles'
+    workloadProfiles: [
+      { name: 'Consumption', workloadProfileType: 'Consumption' }
+    ]
   }
 }
 
@@ -145,6 +153,7 @@ resource website 'Microsoft.App/containerApps@2025-01-01' = {
           ]
           env: concat(settings, [
             { name: 'AETHERFORGE_WORKER_JOB_ID', value: worker.id }
+            { name: 'AETHERFORGE_DEPLOYED_AT', value: deployedAt }
           ])
           resources: { cpu: json('0.25'), memory: '0.5Gi' }
         }
